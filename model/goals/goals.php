@@ -16,7 +16,8 @@ final class GoalsModel extends BaseModel
             foreach ($this->db->all("SELECT l.goal_id,l.{$kind}_id AS id FROM goal_{$kind}s l JOIN goals g ON g.id=l.goal_id WHERE g.owner_user_id=?", [$this->uid()]) as $row) $links[] = $row + ['kind'=>$kind];
         }
         foreach ($this->db->all('SELECT l.* FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE g.owner_user_id=?', [$this->uid()]) as $row) $links[] = $row + ['kind'=>'card'];
-        return ['items'=>$this->db->all('SELECT * FROM goals WHERE owner_user_id=? ORDER BY created_at DESC,id DESC', [$this->uid()]), 'links'=>$links];
+        return ['items'=>$this->db->all('SELECT * FROM goals WHERE owner_user_id=? ORDER BY sort_order,id DESC', [$this->uid()]), 'links'=>$links,
+            'folders'=>$this->db->all('SELECT * FROM goal_folders WHERE owner_user_id=? ORDER BY id', [$this->uid()])];
     }
 
     private function owned(int $id): array
@@ -26,22 +27,95 @@ final class GoalsModel extends BaseModel
 
     public function save(array $data): array
     {
+        $this->lockOrganization();
         $id = (int) ($data['id'] ?? 0);
         $old = $id ? $this->owned($id) : [];
         $values = [Validate::text($data,'name'), Validate::text($data,'description',5000,false), Validate::choice($data['status'] ?? 'active',['active','completed']), empty($data['target_date']) ? null : Validate::date($data['target_date'])];
-        if ($id) $this->db->run('UPDATE goals SET name=?,description=?,status=?,target_date=? WHERE id=? AND owner_user_id=?', [...$values,$id,$this->uid()]);
+        $timeframe = Validate::choice($data['timeframe'] ?? $old['timeframe'] ?? 'unspecified',['unspecified','daily','weekly','monthly','yearly','decade','custom']);
+        $amount = $unit = null;
+        if ($timeframe === 'custom') {
+            $amount = filter_var($data['duration_amount'] ?? $old['duration_amount'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>10000]]);
+            if ($amount === false) fail('error_validation');
+            $unit = Validate::choice($data['duration_unit'] ?? $old['duration_unit'] ?? '',['days','weeks','months','years']);
+        }
+        $folder = $this->folderId(array_key_exists('folder_id',$data) ? $data['folder_id'] : ($old['folder_id'] ?? null));
+        $order = $id && $folder === ($old['folder_id'] === null ? null : (int) $old['folder_id']) ? (int) $old['sort_order'] : $this->lastOrder($folder)+1;
+        $values = [...$values,$timeframe,$amount,$unit,$folder,$order];
+        if ($id) $this->db->run('UPDATE goals SET name=?,description=?,status=?,target_date=?,timeframe=?,duration_amount=?,duration_unit=?,folder_id=?,sort_order=? WHERE id=? AND owner_user_id=?', [...$values,$id,$this->uid()]);
         else {
-            $this->db->run('INSERT INTO goals(name,description,status,target_date,owner_user_id) VALUES (?,?,?,?,?)', [...$values,$this->uid()]);
+            $this->db->run('INSERT INTO goals(name,description,status,target_date,timeframe,duration_amount,duration_unit,folder_id,sort_order,owner_user_id) VALUES (?,?,?,?,?,?,?,?,?,?)', [...$values,$this->uid()]);
             $id = $this->db->id();
         }
         (new ActivityPriority($this->db, $this->user))->save('goals', $id, $data, $old);
-        return ['id'=>$id];
+        if ((new LifeModel($this->db,$this->user))->available()) $this->db->run("UPDATE mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id SET i.name=? WHERE i.kind='goal' AND m.owner_user_id=? AND JSON_UNQUOTE(JSON_EXTRACT(i.content_json,'$.goal_id'))=?",[mb_substr($values[0],0,120),$this->uid(),(string)$id]);
+        return $this->owned($id);
+    }
+
+    // Serialize moves and folder changes per owner; stale clients send an anchor,
+    // never a full list that could discard another tab's newly created goals.
+    private function lockOrganization(): void
+    {
+        $this->db->one('SELECT id FROM users WHERE id=? FOR UPDATE',[$this->uid()]);
+    }
+
+    private function folderId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') return null;
+        $id = filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if (!$id) fail('error_validation');
+        $this->db->one('SELECT id FROM goal_folders WHERE id=? AND owner_user_id=? FOR UPDATE',[$id,$this->uid()]) ?? fail('error_not_found',404);
+        return $id;
+    }
+
+    private function lastOrder(?int $folder): int
+    {
+        return (int) $this->db->one('SELECT COALESCE(MAX(sort_order),0) AS last_order FROM goals WHERE owner_user_id=? AND folder_id <=> ?',[$this->uid(),$folder])['last_order'];
+    }
+
+    public function saveFolder(array $data): array
+    {
+        $this->lockOrganization();
+        $id = empty($data['id']) ? null : $this->folderId($data['id']);
+        $name = Validate::text($data,'name');
+        if ($id) $this->db->run('UPDATE goal_folders SET name=? WHERE id=? AND owner_user_id=?',[$name,$id,$this->uid()]);
+        else {
+            $this->db->run('INSERT INTO goal_folders(name,owner_user_id) VALUES (?,?)',[$name,$this->uid()]);
+            $id = $this->db->id();
+        }
+        return ['id'=>$id,'name'=>$name];
+    }
+
+    public function deleteFolder(array $data): void
+    {
+        $this->lockOrganization();
+        $id = $this->folderId($data['id'] ?? null);
+        if (!$id) fail('error_validation');
+        $order = $this->lastOrder(null);
+        foreach ($this->db->all('SELECT id FROM goals WHERE owner_user_id=? AND folder_id=? ORDER BY sort_order,id DESC',[$this->uid(),$id]) as $goal) {
+            $this->db->run('UPDATE goals SET folder_id=NULL,sort_order=? WHERE id=?',[++$order,$goal['id']]);
+        }
+        $this->db->run('DELETE FROM goal_folders WHERE id=? AND owner_user_id=?',[$id,$this->uid()]);
+    }
+
+    public function move(array $data): void
+    {
+        $this->lockOrganization();
+        $goal = $this->owned((int) ($data['id'] ?? 0));
+        $folder = $this->folderId($data['folder_id'] ?? null);
+        $before = empty($data['before_id']) ? null : $this->owned((int) $data['before_id']);
+        if ($before && ((int) $before['id'] === (int) $goal['id'] || ($before['folder_id'] === null ? null : (int) $before['folder_id']) !== $folder)) fail('error_validation');
+        $ids = array_map('intval',array_column($this->db->all('SELECT id FROM goals WHERE owner_user_id=? AND folder_id <=> ? AND id<>? ORDER BY sort_order,id DESC',[$this->uid(),$folder,$goal['id']]),'id'));
+        $at = $before ? array_search((int) $before['id'],$ids,true) : count($ids);
+        array_splice($ids,$at,0,[(int) $goal['id']]);
+        foreach ($ids as $order=>$id) $this->db->run('UPDATE goals SET folder_id=?,sort_order=? WHERE id=? AND owner_user_id=?',[$folder,$order,$id,$this->uid()]);
     }
 
     public function delete(array $data): void
     {
+        $this->lockOrganization();
         $goal = $this->owned((int) ($data['id'] ?? 0));
         // Cascades remove associations only; the activities and their history remain.
+        if ((new LifeModel($this->db,$this->user))->available()) $this->db->run("DELETE i FROM mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id WHERE i.kind='goal' AND m.owner_user_id=? AND JSON_UNQUOTE(JSON_EXTRACT(i.content_json,'$.goal_id'))=?",[$this->uid(),(string)$goal['id']]);
         $this->db->run('DELETE FROM goals WHERE id=? AND owner_user_id=?', [$goal['id'],$this->uid()]);
     }
 

@@ -1,4 +1,19 @@
 let previousFocus = null;
+const modalStack = [];
+
+function isModalSuspended(element) {
+  return modalStack.some(saved => saved.content.contains(element));
+}
+
+// Detach, rather than serialize, the parent form so drafts and its listeners survive.
+function suspendModal() {
+  const d = $('#modal');
+  if (!d.open) return;
+  const content = document.createDocumentFragment();
+  const saved = {content, className:d.className, label:d.getAttribute('aria-label'), scroll:d.scrollTop, focus:document.activeElement, previousFocus};
+  while (d.firstChild) content.append(d.firstChild);
+  modalStack.push(saved);
+}
 
 function openModal(title, html, wide = false) {
   previousFocus = document.activeElement;
@@ -13,6 +28,16 @@ function openModal(title, html, wide = false) {
 
 function closeModal() {
   const d = $('#modal');
+  if (modalStack.length) {
+    const saved = modalStack.pop();
+    d.replaceChildren(saved.content);
+    d.className = saved.className;
+    d.setAttribute('aria-label',saved.label);
+    previousFocus = saved.previousFocus;
+    saved.focus?.focus({preventScroll:true});
+    d.scrollTop = saved.scroll;
+    return;
+  }
   d.close();
   d.innerHTML = '';
   previousFocus?.focus();

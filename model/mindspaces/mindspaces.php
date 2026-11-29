@@ -246,7 +246,9 @@ final class MindSpacesModel extends BaseModel
     public function create(array $data): array
     {
         $space = $this->space(true, $data['mindspace_id'] ?? null);
-        $kind = Validate::choice($data['kind'] ?? '', ['folder','diagram','spreadsheet','kanban','scrum','habits','notes','files']);
+        $kind = Validate::choice($data['kind'] ?? '', ['folder','diagram','spreadsheet','kanban','scrum','habits','notes','files','life','goal']);
+        if (in_array($kind,['life','goal'],true) && !(new LifeModel($this->db,$this->user))->available()) fail('life_setup',503);
+        if ($kind === 'goal' && !$this->db->one('SELECT id FROM goals WHERE id=? AND owner_user_id=?',[(int)($data['goal_id'] ?? 0),$this->uid()])) fail('error_not_found',404);
         $kind = self::boardKind($kind);
         $name = Validate::text($data, 'name', 120);
         $key = Validate::text($data, 'client_key', 36);
@@ -266,7 +268,8 @@ final class MindSpacesModel extends BaseModel
             return self::response($this->item((int) $diagram['mindspace_item_id']));
         }
         $content = match ($kind) {
-            'folder', 'files' => new stdClass(),
+            'folder', 'files', 'life' => new stdClass(),
+            'goal' => ['goal_id'=>(int)$data['goal_id']],
             'notes' => ['text' => '', 'font' => 'edwardian', 'pages' => [['text' => '', 'date' => null, 'manual' => true]]],
             'spreadsheet' => self::newSheet($data),
             'habits' => ['habit_ids' => []],
@@ -274,7 +277,9 @@ final class MindSpacesModel extends BaseModel
         };
         $this->db->run('INSERT INTO mindspace_items(mindspace_id,parent_id,kind,name,content_json,client_key,sort_order) VALUES (?,?,?,?,?,?,?)',
             [$space['id'], $parent, $kind, $name, json_encode($content, JSON_THROW_ON_ERROR), $key, $this->nextOrder((int) $space['id'])]);
-        return self::response($this->item($this->db->id()));
+        $id = $this->db->id();
+        if ($kind === 'life') (new LifeModel($this->db,$this->user))->initialize($id,$data);
+        return self::response($this->item($id));
     }
 
     public function save(array $data): array
@@ -426,6 +431,10 @@ final class MindSpacesModel extends BaseModel
 
     private function content(string $kind, mixed $data, array $existing = []): array
     {
+        if (in_array($kind,['life','goal'],true)) {
+            if ($data !== $existing) fail('error_validation');
+            return $existing;
+        }
         if (!is_array($data)) fail('error_validation');
         if (in_array($kind, ['folder','files'], true)) return [];
         if ($kind === 'notes') return self::noteContent($data);

@@ -38,6 +38,8 @@ final class MindSpaceShares extends BaseModel
         $owner = $this->db->one('SELECT u.id,u.name,u.email,s.timezone,s.language FROM users u JOIN user_settings s ON s.user_id=u.id WHERE u.id=?', [$share['owner_user_id']]);
         if (!$owner) fail('error_not_found', 404);
         $catalog = (new MindSpacesModel($this->db, $owner))->get();
+        $protected = array_fill_keys((new LifeModel($this->db,$owner))->protectedItems(),true);
+        $catalog['items'] = array_values(array_filter($catalog['items'],fn($item)=>!isset($protected[$item['id']])));
         $root = $share['item_id'] ? array_values(array_filter($catalog['items'], fn($item) => $item['id'] === $share['item_id']))[0] ?? null
             : array_values(array_filter($catalog['spaces'], fn($space) => $space['id'] === $share['space_id']))[0] ?? null;
         if (!$root) fail('error_not_found', 404);
@@ -133,6 +135,7 @@ final class MindSpaceShares extends BaseModel
         $this->requireSchema();
         $type = Validate::choice($data['target'] ?? '', ['space', 'item']);
         $id = (int) ($data['id'] ?? 0); $email = Validate::email($data['email'] ?? null);
+        if ($type === 'item' && in_array($id,(new LifeModel($this->db,$this->user))->protectedItems(),true)) fail('life_share_from_profile');
         $permissions = self::requested($data);
         $message = Validate::text($data, 'invitation_message', 1000, false);
         $parentId = null; $ownerId = $this->uid();
@@ -254,6 +257,7 @@ final class MindSpaceShares extends BaseModel
         if (in_array($action, ['renameMindSpace', 'deleteMindSpace'], true)) {
             if (!$share['space_id'] || $id !== (int) $share['space_id']) fail('error_not_found', 404);
         } elseif ($action === 'createMindSpaceItem') {
+            if (in_array($data['kind'] ?? '',['life','goal'],true)) fail('error_forbidden',403);
             if ((int) ($data['mindspace_id'] ?? 0) !== (int) $scope['space']['id']) fail('error_not_found', 404);
             $this->destination($data['parent_id'] ?? null, $share, $items);
         } else {

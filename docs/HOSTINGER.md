@@ -8,6 +8,16 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## Plazos, carpetas y orden de metas
+
+La migración `029_goal_organization.sql` añade carpetas privadas, orden persistente y los plazos diario, semanal, mensual, anual, diez años y personalizado. El plazo clasifica la meta; la fecha objetivo sigue siendo opcional y no se reinician automáticamente los aportes. Las metas anteriores conservan sus vínculos y quedan sin carpeta ni plazo definido.
+
+Aplicada y verificada el 29 de noviembre de 2026 en XAMPP (`mi_rutina`) y Hostinger (`u348170507_habits`). SHA-256: `f1483a940b02084a8854b470e698b144cea2b099df67a7a3689446978e5c7fd5`. Se comprobaron la tabla, las cinco columnas nuevas y el registro de migración. Se conservaron los conteos de hábitos/tareas/metas: local `40 / 0 / 0`, Hostinger `54 / 9 / 6`. Se aplicó únicamente esta migración, sin ejecutar semillas ni desplegar archivos.
+
+El código queda para publicación mediante Git. «Nueva meta» desde una actividad abre el formulario completo y vuelve al borrador con la nueva meta seleccionada. My Goals muestra las carpetas como iconos de archivo, igual que My Space: se abren con un clic y la ruta superior permite volver a la raíz. Se pueden arrastrar metas a una carpeta, sacarlas arrastrándolas a «Mis metas» en la ruta y reordenarlas dentro de la carpeta. Una meta nueva toma como destino la carpeta abierta. El teclado permite reordenar con Alt + flechas arriba/abajo; al editar una meta también se puede cambiar su carpeta. Eliminar una carpeta conserva sus metas y aportes. Esta presentación de carpetas reutiliza la migración 029 ya aplicada en ambos entornos y no requiere más cambios de esquema.
+
+Validación: 445 comprobaciones HTTP y nueve de esquema en una base aislada, pruebas de arrastre y contribuciones, y revisión visual de creación desde actividad, cancelación, plazos personalizados, carpetas, orden y recarga. Producción solo recibió la migración de estructura.
+
 ## Importancia y urgencia de las actividades
 
 La migración `028_activity_priority.sql` agrega `importance`, `urgency` y `priority_scale` a hábitos, tareas y metas, y la escala personal a `user_settings`. Las tarjetas conservan estos campos en su contenido JSON. Una tarjeta y su actividad programada sincronizan sus puntuaciones; las actualizaciones de clientes anteriores conservan los valores existentes.

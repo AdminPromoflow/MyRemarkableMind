@@ -7,7 +7,7 @@ AddType application/wasm .wasm
 <IfModule mod_rewrite.c>
 RewriteEngine On
 RewriteRule ^(?:app|model|config|database|bin|tests|docs|storage|tmp|translations)(?:/|$) - [F,L,NC]
-RewriteRule ^controller/(?:dashboard|users|habits|calendar|goals|categories|routines|sharing|profile|admin|diagrams|mindspaces|files)/index\.php$ - [L]
+RewriteRule ^controller/(?:dashboard|users|habits|calendar|goals|categories|routines|sharing|profile|admin|diagrams|mindspaces|files|life)/index\.php$ - [L]
 RewriteRule ^controller(?:/|$) - [F,L,NC]
 RewriteRule ^view/.*\.php$ - [F,L,NC]
 RewriteRule (^|/)\. - [F,L]

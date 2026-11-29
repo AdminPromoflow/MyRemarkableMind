@@ -1,0 +1,45 @@
+'use strict';
+
+// Pure helpers shared by the timeline, chart and form. Missing is never zero.
+class LifeData {
+  static label(node, language = S.language) { return language === 'en' && node?.name_en ? node.name_en : node?.name || ''; }
+  static scaleKey(event) { return `${Number(event.scale_min)}:${Number(event.scale_max)}`; }
+  static scaleLabel(key) { const [min,max] = key.split(':').map(Number); return `${min} … ${max}`; }
+  static scales(profile) { return [...new Set([this.scaleKey(profile),...profile.events.map(event=>this.scaleKey(event))])]; }
+  static date(event, language = S.language) {
+    const options = event.date_precision === 'year' ? {year:'numeric'} : event.date_precision === 'month' ? {year:'numeric',month:'long'} : {year:'numeric',month:'short',day:'numeric'};
+    return new Intl.DateTimeFormat(language === 'es' ? 'es-CO' : 'en-US',{...options,timeZone:'UTC'}).format(new Date(event.occurred_on+'T12:00:00Z'));
+  }
+  static series(events, path = []) {
+    const series = new Map();
+    for (const event of events) {
+      const buckets = new Map();
+      for (const rating of event.ratings || []) {
+        if (!Number.isFinite(rating.value) || !path.every((id,i)=>rating.path[i]?.id===id)) continue;
+        const node = rating.path[path.length];
+        if (!node) continue;
+        if (!buckets.has(node.id)) buckets.set(node.id,{node,values:[],child:false});
+        const bucket = buckets.get(node.id); bucket.values.push(rating.value);
+        bucket.child ||= rating.path.length > path.length+1;
+      }
+      for (const [id,bucket] of buckets) {
+        if (!series.has(id)) series.set(id,{...bucket.node,hasChildren:false,values:{}});
+        const line = series.get(id); line.hasChildren ||= bucket.child;
+        line.values[event.id]=bucket.values.reduce((sum,value)=>sum+value,0)/bucket.values.length;
+      }
+    }
+    return [...series.values()];
+  }
+  static path(nodes, id) {
+    const result=[],seen=new Set(),map=new Map(nodes.map(node=>[node.id,node]));
+    while (id && map.has(id) && !seen.has(id)) { seen.add(id); const node=map.get(id); result.unshift(node); id=node.parent_id; }
+    return result;
+  }
+  static descendants(nodes,id) {
+    const ids = new Set([id]); let count;
+    do { count=ids.size; for(const node of nodes) if(ids.has(node.parent_id)) ids.add(node.id); } while(count!==ids.size);
+    return ids;
+  }
+  static active(nodes,node) { return this.path(nodes,node.id).every(parent=>!parent.archived); }
+  static number(value) { return Number.isInteger(value) ? String(value) : value.toFixed(1); }
+}

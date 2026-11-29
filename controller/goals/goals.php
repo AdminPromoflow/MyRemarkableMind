@@ -9,6 +9,9 @@ final class GoalsController
         return match ($action) {
             'saveGoal' => $model->save($data),
             'deleteGoal' => $model->delete($data),
+            'saveGoalFolder' => $model->saveFolder($data),
+            'deleteGoalFolder' => $model->deleteFolder($data),
+            'moveGoal' => $model->move($data),
             default => fail('error_not_found',404),
         };
     }

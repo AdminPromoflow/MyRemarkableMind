@@ -36,6 +36,7 @@ function render() {
   document.body.dataset.theme = S.user?.theme || 'light';
   document.title = `MyRemarkable Mind · ${t(S.mode === 'admin' ? 'admin_dashboard' : S.view === 'pendings' ? 'planner_pendings' : S.view === 'habits' ? 'categories' : S.view === 'categoryWeek' ? 'weekly_plan' : S.view === 'routine' ? 'routine' : S.view)}`;
   pageControllers.calendar.unmount();
+  pageControllers.goals?.endDrag();
   $('#app').innerHTML = S.user && !S.setupToken && !S.resetToken ? shell() : authPage();
   mobileDocumentView.sync();
   if (S.user && S.mode === 'personal' && S.view === 'calendar') pageControllers.calendar.mount();

@@ -5,6 +5,9 @@ define('PROJECT_ROOT', dirname(__DIR__, 2));
 
 spl_autoload_register(static function (string $class): void {
     $classes = [
+        'LifeModel' => 'model/life/life.php',
+        'LifeCatalog' => 'model/life/catalog.php',
+        'LifeController' => 'controller/life/life.php',
         'FileLibraryModel' => 'model/files/files.php',
         'LibraryDownload' => 'model/files/files.php',
         'FilesController' => 'controller/files/files.php',

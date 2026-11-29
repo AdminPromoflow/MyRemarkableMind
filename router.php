@@ -11,7 +11,7 @@ if ($path === '/api.php') {
 }
 if (
     preg_match(
-        '~^/controller/(dashboard|users|habits|calendar|goals|categories|routines|sharing|profile|admin|diagrams|mindspaces|files)/index\.php$~D',
+        '~^/controller/(dashboard|users|habits|calendar|goals|categories|routines|sharing|profile|admin|diagrams|mindspaces|files|life)/index\.php$~D',
         $path,
     )
 ) {

@@ -191,7 +191,7 @@ function bindPlannerPickers(form) {
     if (active && event.relatedTarget && !active.panel.contains(event.relatedTarget) && event.relatedTarget !== active.input && event.relatedTarget !== active.trigger) close();
   },options);
   dialog.addEventListener('pointerdown',event => {
-    if (!form.isConnected) { controller.abort(); return; }
+    if (!form.isConnected) { if (!isModalSuspended(form)) controller.abort(); return; }
     if (active && !event.target.closest('[data-planner-picker]')) close();
   },options);
   dialog.addEventListener('scroll',() => close(),options);

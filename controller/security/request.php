@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Shared HTTP, CSRF, authentication and JSON boundary for every AJAX endpoint. */
 final class Request
 {
-    private const READ_ACTIONS = ['libraryEntries', 'libraryFile', 'bootstrap', 'data', 'group', 'admin', 'timezones', 'diagrams', 'mindspace', 'sharedMindSpace', 'notifications', 'getSpreadsheetInvoice'];
+    private const READ_ACTIONS = ['lifeProfile','lifeResource','lifeFile','libraryEntries', 'libraryFile', 'bootstrap', 'data', 'group', 'admin', 'timezones', 'diagrams', 'mindspace', 'sharedMindSpace', 'notifications', 'getSpreadsheetInvoice'];
     private const PUBLIC_ACTIONS = [
         'bootstrap',
         'login',
@@ -62,6 +62,7 @@ final class Request
             }
 
             $controllers = [
+                'life' => LifeController::class,
                 'files' => FilesController::class,
                 'dashboard' => DashboardController::class,
                 'users' => AuthController::class,

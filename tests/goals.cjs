@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({Intl,Date});
-vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\nthis.api={S,goalsReport,goalCard,goalPicker,goalIdsForEntry};',context);
-const {S,goalsReport,goalCard,goalPicker,goalIdsForEntry} = context.api;
+vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\nthis.api={S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder};',context);
+const {S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder} = context.api;
 function fixture() {
   S.data = {today:'2026-11-27',goals:{items:[{id:1,name:'Health',status:'active'},{id:2,name:'Learning',status:'completed'}],links:[]},habits:[],completions:[],calendar:{tasks:[],completions:[]},mindspace:{items:[]}};
   return S.data;
@@ -44,4 +44,34 @@ test('empty, removed and inaccessible activities do not contribute; user text is
   const goal=goalsReport()[0];assert.equal(goal.total,0);assert.equal(goal.contributions,0);
   assert.ok(goalCard(goal).includes('&lt;script&gt;bad&lt;/script&gt;'));
   assert.ok(!goalPicker().includes('<script>'));
+});
+
+test('timeframes render in goals and progress without implying automatic completion',()=>{
+  const data = fixture();
+  Object.assign(data.goals.items[0],{timeframe:'custom',duration_amount:18,duration_unit:'months'});
+  const goal=goalsReport()[0];
+  assert.ok(goalCard(goal).includes('18 goals_unit_months'));
+  assert.ok(goalCard(goal,true).includes('18 goals_unit_months'));
+  assert.equal(goal.status,'active');assert.equal(goal.contributions,0);
+  assert.ok(goalCard(goal).includes('data-goal-id="1"'));
+  assert.ok(!goalCard(goal,true).includes('data-goal-id'));
+});
+
+test('goal directory opens folders, isolates their contents and falls back safely after removal or account change',()=>{
+  const data=fixture();
+  S.user={id:5};S.goalFolder=null;
+  data.goals.folders=[{id:9,name:'<Health>'}];
+  data.goals.items[0].folder_id=9;
+  let html=goalsPage();
+  assert.ok(html.includes('goal-folder-tile'));
+  assert.ok(!html.includes('data-goal-id="1"'));
+  assert.ok(html.includes('data-goal-id="2"'));
+  assert.ok(!html.includes('<details class="goal-folder"'));
+  S.goalFolder={user:5,id:9};html=goalsPage();
+  assert.ok(html.includes('<h1>&lt;Health&gt;</h1>'));
+  assert.ok(html.includes('data-goal-id="1"'));
+  assert.ok(!html.includes('data-goal-id="2"'));
+  assert.ok(html.includes('data-id="0" data-goal-folder=""'));
+  S.user={id:6};assert.equal(goalCurrentFolder(),null);
+  S.user={id:5};data.goals.folders=[];assert.equal(goalCurrentFolder(),null);
 });
