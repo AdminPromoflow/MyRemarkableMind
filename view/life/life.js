@@ -8,7 +8,7 @@ class LifePage extends PageController {
       const el=event.target;
       if(el.matches?.('[data-life-filter]')) { this.state()[el.dataset.lifeFilter]=el.value; this.paint(); }
       if(el.matches?.('[data-life-directory-archived]')) { this.showArchived=el.checked; render(); }
-      if(el.matches?.('[data-life-settings-profile]')) void this.profileSettings(Number(el.value));
+      if(el.matches?.('[data-life-settings-profile]')) void this.profileSettings(Number(el.value)).catch(error=>toast(error.message,true));
     });
     document.addEventListener('input',event=>{
       if(!event.target.matches?.('[data-life-search]')) return;
@@ -176,6 +176,7 @@ class LifePage extends PageController {
     return form;
   }
   async newProfile(context={}) {
+    if(S.sharedWorkspace){await navigate('life');if(S.sharedWorkspace)return;}
     if(!this.data.available)throw new Error(t('life_setup'));
     if(!await this.space.flush())return;this.space.closeMenu();
     const types=this.types().filter(type=>!type.archived),key=crypto.randomUUID();

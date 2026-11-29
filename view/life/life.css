@@ -197,11 +197,12 @@
 .life-return-links { display: flex; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
 .life-preview-banner { display: flex; justify-content: space-between; background: var(--lavender-wash); padding: 12px; margin-bottom: 20px; }
 .life-sidebar summary { padding: 10px 12px; cursor: pointer; font-size: 13px; }
-.life-sidebar summary small { float: right; color: var(--muted); }
+.life-sidebar summary small { float: none; margin-left: auto; padding: 1px 5px; color: inherit; opacity: .7; }
 .life-sidebar .ms-tree-children > button { display: flex; gap: 8px; width: 100%; text-align: left; padding: 9px; font-size: 13px; }
 .life-sidebar .ms-tree-children > button.is-current { background: var(--lavender-wash); border-radius: 8px; }
 .life-sidebar .ms-tree-children .icon { width: 16px; height: 16px; }
 .life-goal-editor { padding: 24px; max-width: 700px; }
+.life-goal-editor .goal-drag-handle { display: none; }
 .life-profile [hidden], .life-preview-shell [hidden], #life-form [hidden] { display: none !important; }
 @media (max-width: 1100px) {
   .life-diary-layout, .life-panorama { grid-template-columns: minmax(0, 1fr); }
