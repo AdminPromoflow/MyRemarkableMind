@@ -103,3 +103,18 @@ def run(owner, other, guest, check):
     call('lifeProfile', client=other, expected=404, params={'id': item['id']})
     call('lifeResource', client=other, expected=404, params={'id': resources['notes']['resource_id']})
     check(True, 'Revoking access immediately blocks profile and content reads')
+    goal_item = resources['goal']['item']
+    renamed = call('saveMindSpaceItem', {'id': goal_item['id'], 'version': goal_item['version'], 'name': 'Meta renombrada desde su archivo'})
+    goal = next(g for g in owner.data()['goals']['items'] if g['id'] == goal_id)
+    assert goal['name'] == renamed['name']
+    call('saveGoal', {**goal, 'name': 'Meta renombrada desde Mis metas'})
+    current = call('lifeResource', params={'id': resources['goal']['resource_id']})
+    assert current['item']['name'] == 'Meta renombrada desde Mis metas'
+    call('saveMindSpaceItem', {'id': renamed['id'], 'version': renamed['version'], 'name': 'Versión antigua'}, expected=409)
+    check(True, 'Goal names synchronize in both directions and reject stale edits')
+    attached = call('createLifeResource', {'profile_id': item['id'], 'event_id': old['id'], 'client_key': key(), 'kind': 'notes', 'name': 'Nota conservada', 'is_shared': True})
+    after = call('deleteLifeEvent', {'id': old['id'], 'version': old['version']})
+    kept = next(r for r in after['resources'] if r['id'] == attached['resource_id'])
+    assert kept['event_id'] is None and kept['is_shared'] == 0
+    assert call('lifeResource', params={'id': kept['id']})['item']['id'] == attached['item']['id']
+    check(True, 'Deleting an event preserves its files without making them shared')
