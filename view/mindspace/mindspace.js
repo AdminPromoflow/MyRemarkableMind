@@ -465,6 +465,10 @@ class MindSpace extends PageController {
   upsert(item) {
     const items = this.allItems(), index = items.findIndex(entry => entry.id === item.id);
     if (index < 0) items.push(item); else items[index] = item;
+    if (item.kind === 'goal') {
+      const goal = S.data.goals?.items.find(goal => goal.id === item.content.goal_id);
+      if (goal) goal.name = item.name;
+    }
   }
   changed() { this.error = ''; this.status(); clearTimeout(this.timer); this.timer = setTimeout(() => void this.save(), 600); }
   status() {

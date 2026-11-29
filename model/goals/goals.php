@@ -47,7 +47,10 @@ final class GoalsModel extends BaseModel
             $id = $this->db->id();
         }
         (new ActivityPriority($this->db, $this->user))->save('goals', $id, $data, $old);
-        if ((new LifeModel($this->db,$this->user))->available()) $this->db->run("UPDATE mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id SET i.name=? WHERE i.kind='goal' AND m.owner_user_id=? AND JSON_UNQUOTE(JSON_EXTRACT(i.content_json,'$.goal_id'))=?",[mb_substr($values[0],0,120),$this->uid(),(string)$id]);
+        if ((new LifeModel($this->db,$this->user))->available()) {
+            $name=mb_substr($values[0],0,120);
+            $this->db->run("UPDATE mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id SET i.name=?,i.version=i.version+1 WHERE i.kind='goal' AND m.owner_user_id=? AND JSON_UNQUOTE(JSON_EXTRACT(i.content_json,'$.goal_id'))=? AND i.name<>?",[$name,$this->uid(),(string)$id,$name]);
+        }
         return $this->owned($id);
     }
 

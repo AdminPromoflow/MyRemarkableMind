@@ -9,6 +9,7 @@
 }
 .life-header { padding-bottom: 24px; }
 .life-heading { flex: 1; }
+.life-settings-button { width: auto; height: auto; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; white-space: nowrap; }
 .life-avatar {
   display: grid;
   place-items: center;

@@ -213,6 +213,7 @@ final class LifeModel extends BaseModel
         [$event] = $this->event((int)($data['id'] ?? 0),true);
         if (($data['version'] ?? 0)!==(int)$event['version']) fail('error_mindspace_conflict',409);
         // Files remain in their folder; their association moves to the profile.
+        $this->db->run('UPDATE life_resources SET is_shared=0 WHERE event_id=?',[$event['id']]);
         $this->db->run('DELETE FROM life_events WHERE id=?',[$event['id']]);
         return $this->profile((int)$event['profile_id']);
     }

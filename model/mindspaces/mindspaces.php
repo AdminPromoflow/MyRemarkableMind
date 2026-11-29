@@ -295,6 +295,11 @@ final class MindSpacesModel extends BaseModel
             $content = array_key_exists('content', $data) ? json_encode($this->content($item['kind'], $data['content'], json_decode($item['content_json'], true, 32, JSON_THROW_ON_ERROR)), JSON_THROW_ON_ERROR) : $item['content_json'];
         }
         if (strlen($content) > 1000000) fail('error_validation');
+        if ($item['kind'] === 'goal' && $name !== $item['name']) {
+            $goalId = (int) json_decode($content,true)['goal_id'];
+            $this->db->run('UPDATE goals SET name=? WHERE id=? AND owner_user_id=?',[$name,$goalId,$this->uid()]);
+            $this->db->run("UPDATE mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id SET i.name=?,i.version=i.version+1 WHERE i.kind='goal' AND m.owner_user_id=? AND i.id<>? AND JSON_UNQUOTE(JSON_EXTRACT(i.content_json,'$.goal_id'))=? AND i.name<>?",[$name,$this->uid(),$item['id'],(string)$goalId,$name]);
+        }
         $this->db->run('UPDATE mindspace_items SET name=?,kind=?,content_json=?,version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?', [$name, self::boardKind($item['kind']), $content, $item['id']]);
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new GoalsModel($this->db, $this->user))->syncBoard((int) $item['id'], $data['content']['cards'] ?? [], json_decode($content,true));
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new ActivityPriority($this->db, $this->user))->syncBoard((int) $item['id'], json_decode($content,true)['cards']);

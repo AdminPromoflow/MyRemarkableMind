@@ -66,6 +66,7 @@ class LifePage extends PageController {
     if(!await this.space.flush()) return;
     if(S.sharedWorkspace) leaveSharedWorkspace();
     this.recipientPreview=false;this.selectedProfile=id;
+    this.cache.delete(id);this.failures.delete(id);
     if(eventId) this.state(id).selected=eventId;
     const url=new URL(location.href);for(const key of ['view','space','folder','item','diagram','topic','cell','card','column','habit','shared','life_id','life_return','life_event'])url.searchParams.delete(key);
     const item=this.space.allItems().find(entry=>entry.id===id&&entry.kind==='life');
