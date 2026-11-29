@@ -8,6 +8,18 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## My Life — 29 de noviembre de 2026
+
+Aplicada `030_my_life.sql` en XAMPP (`mi_rutina`) y Hostinger (`u348170507_habits`). SHA-256: `b9be7697094bdd790c2e91052f856ae4fd35029be3fe42d976e86cbabe2d06c7`. Añade los tipos de documento `life` y `goal`, siete tablas de My Life y doce relaciones. Hostinger confirmó las siete tablas, las doce relaciones y el registro de migración. Se conservaron los conteos de hábitos/tareas/metas/documentos: local `40 / 0 / 0 / 0`, Hostinger `54 / 9 / 6 / 49`. Se ejecutó únicamente la migración 030 y su registro, sin semillas ni contenido de prueba en las bases reales.
+
+My Life organiza perfiles por vínculos, áreas, situaciones, triggers, temas personales y clasificaciones creadas por la persona. Los perfiles son documentos de All main spaces y aparecen también en el índice My Life. Diario presenta eventos y notas; Panorama presenta valoraciones sobre una línea de eventos, con exploración de categorías y subcategorías. Los registros conservan su escala original y su clasificación histórica; la gráfica separa escalas y promedia las observaciones de cada categoría sin convertir datos ausentes en cero.
+
+Los contenidos se guardan en la carpeta asociada. El visor de consulta permite Anterior/Siguiente entre notas, diagramas, hojas, Kanban–Scrum, hábitos, archivos y metas. Editar abre el documento original, con regreso al perfil o evento. Las metas comparten identidad con My Goals y sincronizan sus nombres. Compartir un perfil permite consultar y comentar los eventos y contenidos seleccionados; las carpetas compartidas no exponen los perfiles ni los documentos creados para ellos. Eliminar un evento conserva sus archivos y retira la visibilidad compartida de sus asociaciones.
+
+Validación: 459 comprobaciones HTTP y nueve de esquema en una base aislada; 93 pruebas JavaScript; sintaxis de 16 archivos PHP y nueve JavaScript. Se revisó en navegador la creación del perfil, las emociones por niveles, valores negativos, escalas históricas, aspectos personalizados, varias notas, Scrum, navegación del visor, edición del original, regreso al evento y presencia de la misma meta en My Goals. Las capturas y datos de demostración pertenecen exclusivamente al entorno de pruebas.
+
+El código de aplicación queda en el proyecto local para la publicación habitual mediante Git. Incluir `controller/life`, `model/life`, `view/life`, las traducciones y los cambios de rutas, activos, navegación e integración. Hostinger recibió el cambio de base de datos; no se subieron archivos de aplicación por el administrador de archivos.
+
 ## Plazos, carpetas y orden de metas
 
 La migración `031_goal_folder_order.sql` añade el orden persistente de las carpetas de My Goals. Aplicada y verificada el 29 de noviembre de 2026 en XAMPP (`mi_rutina`) y Hostinger (`u348170507_habits`), con SHA-256 `31031a4e1e51c245f4d9e2629a4a79e4b9670a38160e00e541fc57d79dd99bb9`. Se comprobaron la columna `sort_order`, el índice por usuario/orden y el registro de migración. Los conteos de metas/carpetas/hábitos/tareas se conservaron: local `0 / 0 / 40 / 0`, Hostinger `6 / 0 / 54 / 9`. Se ejecutaron únicamente la migración y su registro, sin semillas ni despliegue de código.
