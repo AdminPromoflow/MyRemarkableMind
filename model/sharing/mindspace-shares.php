@@ -270,6 +270,19 @@ final class MindSpaceShares extends BaseModel
             }
         }
         $method = ['createMindSpaceItem' => 'create', 'saveMindSpaceItem' => 'save', 'moveSpreadsheetRow' => 'moveSheetRow', 'getSpreadsheetInvoice' => 'invoice', 'saveSpreadsheetInvoice' => 'saveInvoice', 'moveMindSpaceItem' => 'move', 'renameMindSpace' => 'renameSpace', 'deleteMindSpace' => 'deleteSpace', 'deleteMindSpaceItem' => 'delete', 'addMindSpaceHabit' => 'addHabit'][$action];
+        if (in_array($action,['deleteMindSpace','deleteMindSpaceItem'],true)) {
+            $catalog=(new MindSpacesModel($this->db,$scope['owner']))->get();
+            $protected=array_fill_keys((new LifeModel($this->db,$scope['owner']))->protectedItems(),true);
+            $tree=array_column($catalog['items'],null,'id');
+            foreach ($catalog['items'] as $candidate) if (isset($protected[$candidate['id']])) {
+                if ($action==='deleteMindSpace' && $candidate['mindspace_id']===$id) fail('life_protected_folder',403);
+                $cursor=$candidate;
+                while ($cursor) {
+                    if ($action==='deleteMindSpaceItem' && $cursor['id']===$id) fail('life_protected_folder',403);
+                    $cursor=$tree[$cursor['parent_id']] ?? null;
+                }
+            }
+        }
         // Shared board editing does not authorize changing the owner's private goals.
         if (isset($data['content']['cards']) && is_array($data['content']['cards'])) {
             foreach ($data['content']['cards'] as &$card) if (is_array($card)) unset($card['goal_ids']);

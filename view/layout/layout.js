@@ -1,4 +1,4 @@
-const personalNav = ['home', 'mindspaces', 'calendar', 'goals', 'progress', 'sharing', 'settings', 'profile'];
+const personalNav = ['home', 'mindspaces', 'life', 'calendar', 'goals', 'progress', 'sharing', 'settings', 'profile'];
 const adminNav = [
   'overview',
   'users',
@@ -22,7 +22,7 @@ function hasMindSpaceTarget() {
 }
 function initialPersonalView() {
   const requested = new URL(location.href).searchParams.get('view');
-  return hasMindSpaceTarget() || requested === 'mindspaces' ? 'mindspaces' : ['calendar','pendings','habits','goals','progress'].includes(requested) ? requested : 'home';
+  return hasMindSpaceTarget() || requested === 'mindspaces' ? 'mindspaces' : ['life','calendar','pendings','habits','goals','progress'].includes(requested) ? requested : 'home';
 }
 function updateNotificationBadge() {
   const bell = document.querySelector('[data-action="notifications"]');
@@ -45,6 +45,7 @@ function render() {
     if (S.sharedWorkspace) mountSharedWorkspace();
   }
   mainScrollNavigation.sync();
+  if (S.user && S.mode === 'personal') pageControllers.life.mount();
 }
 
 function shell() {
@@ -62,6 +63,7 @@ function shell() {
         (v) =>
           !admin && v === 'sharing' ? sharingSidebar(pending) :
           !admin && v === 'mindspaces' ? pageControllers.home.mindspace.sidebar() :
+          !admin && v === 'life' ? pageControllers.life.sidebar() :
           `<button data-view="${v}" class="nav-item ${S.view === v || (v === 'calendar' && ['pendings','habits','routine', 'categoryWeek'].includes(S.view)) ? 'active' : ''}" ${S.view === v || (v === 'calendar' && ['pendings','habits','routine','categoryWeek'].includes(S.view)) ? 'aria-current="page"' : ''}>${icon({ mindspaces: 'overview', users: 'sharing', requests: 'book', templates: 'habits', statistics: 'progress' }[v] || v)}<span>${t(v)}</span>${v === 'sharing' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`
       )
       .join(''),
@@ -100,6 +102,7 @@ function personalPage() {
     {
       home: () => pageControllers.home.mindspace.homeList(),
       mindspaces: () => hasMindSpaceTarget() ? homePage() : pageControllers.home.mindspace.directory(),
+      life: () => Number(new URL(location.href).searchParams.get('life_id')) ? pageControllers.life.renderProfile(Number(new URL(location.href).searchParams.get('life_id'))) : pageControllers.life.directory(),
       habits: habitsPage,
       categoryWeek: categoryWeekPage,
       routine: routinePage,
@@ -141,9 +144,9 @@ async function navigate(view) {
     view !== 'profile'
   )
     view = 'overview';
-  if (S.mode === 'personal' && ['home', 'mindspaces', 'calendar','pendings','habits','goals','progress'].includes(view)) {
+  if (S.mode === 'personal' && ['home', 'mindspaces', 'life', 'calendar','pendings','habits','goals','progress'].includes(view)) {
     const url = new URL(location.href);
-    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit']) url.searchParams.delete(key);
+    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'life_id', 'life_event', 'life_return']) url.searchParams.delete(key);
     if (view !== 'home') url.searchParams.set('view', view);
     history.replaceState(null, '', url.href);
     pageControllers.home.reset();

@@ -171,7 +171,7 @@ final class LifeModel extends BaseModel
             if (($data['version'] ?? 0) !== (int)$old['version']) fail('error_mindspace_conflict',409);
         } else {
             $key = self::uuid($data['client_key'] ?? null);
-            if ($this->db->one('SELECT id FROM life_events WHERE profile_id=? AND client_key=?',[$profile['item_id'],$key])) return $this->profile((int)$profile['item_id']);
+            if ($retry=$this->db->one('SELECT id FROM life_events WHERE profile_id=? AND client_key=?',[$profile['item_id'],$key])) return $this->profile((int)$profile['item_id']) + ['saved_event_id'=>(int)$retry['id']];
         }
         $precision = Validate::choice($data['date_precision'] ?? 'day',['day','month','year']);
         $date = Validate::date($data['occurred_on'] ?? '');
@@ -205,7 +205,8 @@ final class LifeModel extends BaseModel
         $values=[Validate::text($data,'title',190),$date,$precision,Validate::choice($data['kind'] ?? 'experience',['experience','reflection','achievement','plan']),Validate::text($data,'description',20000,false),$min,$max,json_encode($clean,JSON_THROW_ON_ERROR),self::flag($data['is_shared'] ?? false)];
         if ($old) $this->db->run('UPDATE life_events SET title=?,occurred_on=?,date_precision=?,kind=?,description=?,scale_min=?,scale_max=?,ratings_json=?,is_shared=?,version=version+1 WHERE id=?',[...$values,$id]);
         else $this->db->run('INSERT INTO life_events(title,occurred_on,date_precision,kind,description,scale_min,scale_max,ratings_json,is_shared,profile_id,client_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[...$values,$profile['item_id'],$key]);
-        return $this->profile((int)$profile['item_id']);
+        if (!$old) $id=$this->db->id();
+        return $this->profile((int)$profile['item_id']) + ['saved_event_id'=>(int)$id];
     }
     public function deleteEvent(array $data): array
     {

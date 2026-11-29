@@ -35,6 +35,8 @@ class MindSpaceEditors {
   }
   render() {
     const space = this.space, kind = space.active.kind;
+    if (kind === 'life') return pageControllers.life.renderProfile(space.active.id);
+    if (kind === 'goal') return pageControllers.life.goalEditor(space.active);
     if (kind === 'notes') { this.notes ||= new MindSpaceNotes(space); return this.notes.render(); }
     if (kind === 'files') { this.files ||= new MindSpaceFiles(space); return this.files.render(); }
     if (kind === 'spreadsheet') return this.sheet();

@@ -1,0 +1,213 @@
+.life-profile { padding: 24px; }
+.life-profile h1, .life-profile h2, .life-profile h3 { margin: 0; }
+.life-header, .life-header-actions, .life-section-heading,
+.life-history-heading, .life-chart-heading, .life-preview-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.life-header { padding-bottom: 24px; }
+.life-heading { flex: 1; }
+.life-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--lavender-wash);
+  color: var(--purple-dark);
+  font-size: 28px;
+}
+.life-type-badge {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--purple-dark);
+  font-size: 13px;
+}
+.life-tabs {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 28px;
+}
+.life-tabs button {
+  white-space: nowrap;
+  padding: 14px 0;
+  border-bottom: 3px solid transparent;
+}
+.life-tabs .is-current {
+  color: var(--purple-dark);
+  border-bottom-color: var(--purple);
+}
+.life-diary-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+}
+.life-story, .life-chart-area { min-width: 0; }
+.life-future { display: grid; align-content: start; gap: 20px; }
+.life-history-heading h2, .life-section-heading h2 { flex: 1; }
+.life-view-switch {
+  display: flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--lavender-wash);
+}
+.life-view-switch button { padding: 8px 14px; border-radius: 9px; }
+.life-view-switch .selected {
+  background: var(--surface);
+  color: var(--purple-dark);
+  box-shadow: var(--shadow);
+}
+.life-build-card, .life-about-card, .life-chart-area, .life-explore {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+}
+.life-panorama {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 20px;
+}
+.life-pan-scroll, .life-table-scroll { overflow-x: auto; }
+.life-empty { padding: 48px 20px; text-align: center; color: var(--muted); }
+.life-directory-group { margin: 30px 0; }
+.life-profile-grid, .life-resource-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+.life-profile-card {
+  text-align: left;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.life-profile-card small { color: var(--muted); }
+.life-timeline { margin: 24px 0 0 9px; border-left: 2px solid var(--line); padding-left: 24px; }
+.life-event { position: relative; margin-bottom: 28px; }
+.life-event::before { content: ""; position: absolute; left: -31px; top: 7px; width: 12px; height: 12px; border-radius: 50%; background: var(--lavender); border: 3px solid var(--surface); }
+.life-event-date { display: flex; gap: 14px; margin-bottom: 10px; }
+.life-event-date time { font-weight: 600; }
+.life-event-date small, .life-visibility { color: var(--muted); font-size: 12px; }
+.life-event-body { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.life-event-body header, .life-event-body footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.life-event-body h3 { flex: 1; }
+.life-event-body footer { margin-top: 16px; }
+.life-event.is-selected .life-event-body { border-color: var(--lavender); }
+.life-visibility { display: inline-flex; align-items: center; gap: 4px; }
+.life-visibility .icon { width: 14px; height: 14px; }
+.life-ratings { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.life-rating { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--aspect-color); border-radius: 9px; font-size: 13px; }
+.life-rating small { color: var(--muted); font-size: 10px; }
+.life-resource { position: relative; margin: 12px 0; }
+.life-resource > .icon-btn { position: absolute; top: 8px; right: 4px; }
+.life-resource-open { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 28px 12px 12px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
+.life-resource-open > span:last-child { display: grid; gap: 5px; }
+.life-resource-open small { color: var(--muted); font-size: 12px; }
+.life-open-label { color: var(--purple-dark); font-size: 12px; }
+.life-resource-icon { color: var(--purple); }
+.life-note-mini { position: relative; width: 110px; flex-shrink: 0; }
+.life-note-mini img { width: 100%; display: block; }
+.life-note-mini > span { position: absolute; inset: 22% 12% 16%; overflow: hidden; color: #30332e; font: 15px "MRM Edwardian", cursive; white-space: pre-wrap; }
+.life-event-comment-preview { color: var(--muted); font-size: 13px; }
+.life-filters, .life-search { display: flex; align-items: center; gap: 10px; }
+.life-filters { margin: 18px 0; flex-wrap: wrap; }
+.life-search { flex: 1; min-width: 160px; }
+.life-search input { width: 100%; }
+.life-filters select, .life-year select { width: auto; }
+.life-chart { display: block; width: 100%; overflow: visible; }
+.life-chart text { fill: var(--muted); font-size: 12px; }
+.life-gridline { stroke: var(--line); stroke-dasharray: 3 5; }
+.life-zero { stroke: var(--muted); stroke-width: 1.5; }
+.life-curve { fill: none; stroke: var(--aspect-color); stroke-width: 2.5; pointer-events: none; }
+.life-curve-hit { fill: none; stroke: transparent; stroke-width: 18; cursor: pointer; }
+.life-chart g[role="button"] { cursor: pointer; }
+.life-chart g:focus circle:last-of-type { stroke: var(--ink); stroke-width: 3; }
+.life-pan-events { display: grid; border-top: 1px solid var(--line); }
+.life-pan-slot { padding: 0 8px 12px; text-align: center; position: relative; }
+.life-pan-slot time { display: block; font-size: 11px; padding: 12px 0; color: var(--muted); }
+.life-pan-node { position: absolute; top: -4px; left: calc(50% - 4px); width: 8px; height: 8px; background: var(--lavender); border-radius: 50%; }
+.life-pan-card { width: 100%; min-height: 100px; display: grid; gap: 8px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
+.life-pan-card.is-selected { border-color: var(--purple); }
+.life-pan-card small { color: var(--muted); }
+.life-pan-card .icon { width: 14px; height: 14px; }
+.life-chart-heading p, .life-chart-footnote { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.life-chart-heading > div { flex: 1; }
+.life-chart-heading label { display: grid; gap: 6px; font-size: 12px; }
+.life-graph-path, .life-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 16px 0; font-size: 13px; }
+.life-legend button { display: flex; align-items: center; gap: 7px; }
+.life-legend button > span { width: 9px; height: 9px; background: var(--aspect-color); border-radius: 50%; }
+.life-explore-node { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.life-selected-event { margin: 24px 0 0 30px; }
+.life-chart-table { font-size: 13px; margin-top: 16px; }
+.life-chart-table th, .life-chart-table td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.life-preview-modal { width: min(1100px, 96vw); }
+.life-preview-heading { justify-content: space-between; margin-bottom: 16px; }
+.life-preview-heading h3 { margin: 6px 0; }
+.life-preview-heading small { color: var(--muted); }
+.life-preview-content { min-height: 260px; max-height: 65vh; overflow: auto; }
+.life-preview-navigation, .life-note-navigation { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; font-size: 13px; }
+.life-note-paper { position: relative; width: min(100%, 600px); margin: auto; container-type: inline-size; }
+.life-note-paper img { display: block; width: 100%; }
+.life-note-paper time { position: absolute; top: 6%; right: 18%; color: #74786e; font-size: 13px; }
+.life-note-writing { position: absolute; inset: 21.54% 10.2% 15%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #30332e; font: 400 5.8cqw/1.15 "MRM Edwardian", cursive; }
+[data-note-font="roboto"] .life-note-writing { font: 400 2.8cqw/2.38 "MRM Roboto", sans-serif; }
+.life-diagram-preview { min-height: 320px; }
+.life-diagram-preview svg { min-height: 320px; width: 100%; }
+.life-document-preview button:disabled { opacity: 1; cursor: default; color: var(--ink); }
+.life-file-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.life-file-card { display: grid; gap: 12px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.life-file-image { max-width: 100%; max-height: 55vh; object-fit: contain; }
+.life-habit-preview article { display: flex; gap: 16px; padding: 20px; border-bottom: 1px solid var(--line); }
+.life-type-chooser { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.life-type-chooser legend { margin-bottom: 10px; }
+.life-type-chooser label { cursor: pointer; position: relative; }
+.life-type-chooser input { position: absolute; opacity: 0; width: 1px; }
+.life-type-chooser span { display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.life-type-chooser input:checked + span { background: var(--lavender-wash); border-color: var(--purple); }
+.life-type-chooser input:focus-visible + span { outline: 2px solid var(--purple-dark); }
+.life-type-chooser .icon { width: 18px; }
+.life-aspect-options { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
+.life-aspect-options button { padding: 12px 16px; border: 2px solid var(--aspect-color); border-radius: 12px; }
+.life-value-picker, .life-chosen-rating { display: flex; gap: 12px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
+.life-value-picker input[type="range"] { flex: 1; min-width: 140px; }
+.life-value-picker input[type="number"] { width: 100px; }
+.life-chosen-rating { background: var(--lavender-wash); padding: 10px; border-radius: 10px; }
+.life-chosen-rating span { flex: 1; }
+.life-checkbox { display: flex; gap: 10px; align-items: center; margin: 18px 0; }
+.life-checkbox input, .life-archive-filter input { width: auto; }
+.life-save-status { color: var(--muted); font-size: 13px; }
+.life-settings { margin-bottom: 24px; }
+.life-settings-controls { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+.life-settings-controls label { display: grid; gap: 8px; }
+.life-catalog-node { margin: 8px 0; }
+.life-catalog-node > div { margin-left: 22px; }
+.life-catalog-node summary { padding: 8px; }
+.life-catalog-node summary button { margin-left: 12px; font-size: 12px; }
+.life-catalog-type, .life-shares-list > div, .life-invitations > div { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin: 12px 0; }
+.life-catalog-node.is-archived { opacity: .6; }
+.life-return-links { display: flex; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
+.life-preview-banner { display: flex; justify-content: space-between; background: var(--lavender-wash); padding: 12px; margin-bottom: 20px; }
+.life-sidebar summary { padding: 10px 12px; cursor: pointer; font-size: 13px; }
+.life-sidebar summary small { float: right; color: var(--muted); }
+.life-sidebar .ms-tree-children > button { display: flex; gap: 8px; width: 100%; text-align: left; padding: 9px; font-size: 13px; }
+.life-sidebar .ms-tree-children > button.is-current { background: var(--lavender-wash); border-radius: 8px; }
+.life-sidebar .ms-tree-children .icon { width: 16px; height: 16px; }
+.life-goal-editor { padding: 24px; max-width: 700px; }
+.life-profile [hidden], .life-preview-shell [hidden], #life-form [hidden] { display: none !important; }
+@media (max-width: 1100px) {
+  .life-diary-layout, .life-panorama { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .life-profile { padding: 12px; }
+  .life-header-actions { width: 100%; }
+  .life-tabs { gap: 18px; }
+  .life-chart-area { padding: 12px; }
+}

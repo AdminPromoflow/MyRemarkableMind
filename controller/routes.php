@@ -38,6 +38,7 @@ return [
     'saveGoalFolder' => 'goals',
     'deleteGoalFolder' => 'goals',
     'moveGoal' => 'goals',
+    'moveGoalFolder' => 'goals',
     'saveCalendarEntry' => 'calendar',
     'completeCalendarTask' => 'calendar',
     'deleteCalendarTask' => 'calendar',

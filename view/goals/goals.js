@@ -66,6 +66,7 @@ function goalCard(goal, progress = false) {
   return `<article class="card goal-card" ${progress ? '' : `data-goal-id="${goal.id}"`}>
     <div class="goal-card-heading"><div><span class="goal-status ${goal.status === 'completed' ? 'is-complete' : ''}">${t(goal.status === 'completed' ? 'goals_achieved' : 'goals_active')}</span><h3>${esc(goal.name)}</h3></div>${!progress ? `<button class="icon-btn" data-action="goal-edit" data-id="${goal.id}" aria-label="${esc(t('edit')+': '+goal.name)}">${icon('edit')}</button>` : ''}</div>
     ${!progress && goal.description ? `<p class="preserve-lines">${esc(goal.description)}</p>` : ''}
+    ${typeof pageControllers !== 'undefined' ? pageControllers.life?.goalLinks(goal.id) || '' : ''}
     ${goal.timeframe && goal.timeframe !== 'unspecified' ? `<span class="goal-timeframe">${esc(goalTimeframeLabel(goal))}</span>` : ''}
     ${!progress && goal.target_date ? `<p class="goal-target">${icon('calendar')}${t('goals_target')}: ${esc(fmt(goal.target_date,{dateStyle:'medium'}))}</p>` : ''}
     <div class="goal-counts"><strong>${goal.completed}<span> / ${goal.total}</span></strong><span>${t('goals_tasks_contributed')}</span><b>${goalContributionsLabel(goal.contributions)}</b></div>
@@ -84,6 +85,12 @@ function goalsProgressSection(range) {
 
 function goalFolderCount(count) { return t(count === 1 ? 'goals_folder_one' : 'goals_folder_count',{count}); }
 
+function goalDropPlacement(event,card,peers) {
+  const rect = card.getBoundingClientRect();
+  const horizontal = peers.some(peer => peer !== card && Math.abs(peer.getBoundingClientRect().top-rect.top)<4);
+  return {horizontal,after:horizontal ? event.clientX > rect.left+rect.width/2 : event.clientY > rect.top+rect.height/2};
+}
+
 function goalCurrentFolder() {
   if (S.goalFolder?.user !== S.user?.id) return null;
   return S.data.goals?.folders?.find(folder => Number(folder.id) === S.goalFolder.id) || null;
@@ -100,7 +107,7 @@ function goalsPage() {
       <nav class="mindspace-folder-path goal-folder-path" aria-label="${esc(t('goals_folder_path'))}"><button type="button" data-action="goal-folder-open" data-id="0" data-goal-folder="" ${current ? '' : 'aria-current="page"'}>${icon('folder')}${t('goals')}</button>${current ? `<span aria-hidden="true">/</span><span aria-current="page" tabindex="-1">${esc(current.name)}</span>` : ''}</nav>
       <p class="field-help">${t(current ? 'goals_folder_drag_hint' : 'goals_directory_hint')}</p>
       <div class="goal-directory" data-goal-folder="${current?.id || ''}">
-        ${!current && folders.length ? `<div class="ms-file-grid goal-folder-grid">${folders.map(folder => `<article class="goal-folder-tile" data-goal-folder="${folder.id}"><button type="button" class="ms-file goal-folder-open" data-action="goal-folder-open" data-id="${folder.id}" aria-label="${esc(t('goals_open_folder',{name:folder.name}))}">${icon('folder')}<strong>${esc(folder.name)}</strong><small>${goalFolderCount(goals.filter(goal => Number(goal.folder_id) === Number(folder.id)).length)}</small></button><button type="button" class="icon-btn goal-folder-edit" data-action="goal-folder-edit" data-id="${folder.id}" aria-label="${esc(t('edit')+': '+folder.name)}">${icon('edit')}</button></article>`).join('')}</div>` : ''}
+        ${!current && folders.length ? `<div class="ms-file-grid goal-folder-grid">${folders.map(folder => `<article class="goal-folder-tile" data-goal-folder="${folder.id}" data-goal-folder-id="${folder.id}"><button type="button" class="ms-file goal-folder-open" data-action="goal-folder-open" data-id="${folder.id}" aria-label="${esc(t('goals_open_folder',{name:folder.name}))}">${icon('folder')}<strong>${esc(folder.name)}</strong><small>${goalFolderCount(goals.filter(goal => Number(goal.folder_id) === Number(folder.id)).length)}</small></button><button type="button" class="icon-btn goal-folder-edit" data-action="goal-folder-edit" data-id="${folder.id}" aria-label="${esc(t('edit')+': '+folder.name)}">${icon('edit')}</button><button type="button" class="icon-btn goal-folder-handle" data-goal-folder-handle="${folder.id}" aria-label="${esc(t('goals_reorder_folder')+': '+folder.name)}" title="${esc(t('goals_folder_order_hint'))}">${icon('move')}</button></article>`).join('')}</div>` : ''}
         <div class="goals-grid">${items.map(goal => goalCard(goal)).join('') || `<div class="goal-folder-empty">${icon(current ? 'folder' : 'goals')}<p>${t(current ? 'goals_folder_empty' : 'goals_root_empty')}</p>${button('goals_new','goal-new','secondary')}</div>`}</div>
       </div>
     </div>`;
@@ -158,7 +165,10 @@ class GoalsPage extends PageController {
       if (!drag || event.pointerId !== drag.pointerId) return;
       const target = drag.started ? this.pointerTarget(event.clientX,event.clientY) : null;
       this.endDrag();
-      if (target && S.user?.id === drag.user && S.view === 'goals') this.move(drag.id,target.folder,target.before);
+      if (target && S.user?.id === drag.user && S.view === 'goals') {
+        if (drag.kind === 'folder') this.moveFolder(drag.id,target.before);
+        else this.move(drag.id,target.folder,target.before);
+      }
     });
     document.addEventListener('pointercancel',event => { if (event.pointerId === this.drag?.pointerId) this.endDrag(); });
     window.addEventListener('blur',() => this.endDrag());
@@ -169,23 +179,27 @@ class GoalsPage extends PageController {
     },true);
     document.addEventListener('keydown',event => {
       if (event.key === 'Escape') this.endDrag();
-      const handle = event.target.closest?.('[data-goal-handle]');
-      if (!handle || !event.altKey || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+      const folderHandle = event.target.closest?.('[data-goal-folder-handle]'), handle = folderHandle || event.target.closest?.('[data-goal-handle]');
+      if (!handle || !event.altKey || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return;
       event.preventDefault();
-      const id = Number(handle.dataset.goalHandle), goal = S.data.goals.items.find(item => Number(item.id) === id);
-      const siblings = S.data.goals.items.filter(item => Number(item.folder_id || 0) === Number(goal.folder_id || 0));
-      const index = siblings.findIndex(item => Number(item.id) === id), up = event.key === 'ArrowUp';
+      const id = Number(folderHandle ? handle.dataset.goalFolderHandle : handle.dataset.goalHandle), goal = S.data.goals.items.find(item => Number(item.id) === id);
+      const siblings = folderHandle ? S.data.goals.folders : S.data.goals.items.filter(item => Number(item.folder_id || 0) === Number(goal.folder_id || 0));
+      const index = siblings.findIndex(item => Number(item.id) === id), up = ['ArrowUp','ArrowLeft'].includes(event.key);
       if (up && index === 0 || !up && index === siblings.length-1) return;
-      this.move(id,goal.folder_id,up ? siblings[index-1].id : siblings[index+2]?.id || null);
+      const before = up ? siblings[index-1].id : siblings[index+2]?.id || null;
+      if (folderHandle) this.moveFolder(id,before);
+      else this.move(id,goal.folder_id,before);
     });
   }
   isEditing() { return !!this.drag?.started || this.moving; }
   startDrag(event) {
     if (S.view !== 'goals' || S.busy || this.moving || event.button !== 0 || event.isPrimary === false) return;
-    const card = event.target.closest?.('[data-goal-id]'), handle = event.target.closest?.('[data-goal-handle]');
-    if (!card || !handle && (event.target.closest('button,input,textarea,select,a,summary') || event.pointerType !== 'mouse')) return;
+    const folder = event.target.closest?.('[data-goal-folder-id]'), card = folder || event.target.closest?.('[data-goal-id]');
+    const handle = event.target.closest?.(folder ? '[data-goal-folder-handle]' : '[data-goal-handle]');
+    const control = event.target.closest?.('button,input,textarea,select,a,summary');
+    if (!card || !handle && (event.pointerType !== 'mouse' || control && !(folder && control.matches('[data-action="goal-folder-open"]')))) return;
     this.endDrag();
-    this.drag = {id:Number(card.dataset.goalId),card,pointerId:event.pointerId,user:S.user?.id,x:event.clientX,y:event.clientY};
+    this.drag = {id:Number(folder ? folder.dataset.goalFolderId : card.dataset.goalId),kind:folder ? 'folder' : 'goal',card,pointerId:event.pointerId,user:S.user?.id,x:event.clientX,y:event.clientY};
   }
   moveDrag(event) {
     const drag = this.drag;
@@ -196,7 +210,7 @@ class GoalsPage extends PageController {
     if (!drag.started) {
       drag.started = true; this.dragId = drag.id;
       drag.ghost = document.createElement('div'); drag.ghost.className = 'goal-drag-preview'; drag.ghost.setAttribute('aria-hidden','true');
-      drag.ghost.textContent = drag.card.querySelector('h3').textContent; document.body.append(drag.ghost);
+      drag.ghost.textContent = drag.card.querySelector(drag.kind === 'folder' ? 'strong' : 'h3').textContent; document.body.append(drag.ghost);
       drag.card.classList.add('is-dragging'); document.body.classList.add('goals-is-dragging');
       drag.card.setPointerCapture?.(event.pointerId);
       this.autoScroll();
@@ -219,13 +233,24 @@ class GoalsPage extends PageController {
   pointerTarget(x,y) {
     this.clearDrop();
     const target = document.elementFromPoint(x,y), folder = target?.closest('[data-goal-folder]');
+    if (this.drag?.kind === 'folder') {
+      const grid = target?.closest('.goal-folder-grid'), card = target?.closest('[data-goal-folder-id]');
+      if (!grid || Number(card?.dataset.goalFolderId) === this.dragId) return null;
+      if (!card) return {before:null};
+      const peers = [...grid.querySelectorAll('[data-goal-folder-id]')];
+      const placement = goalDropPlacement({clientX:x,clientY:y},card,peers);
+      const siblings = peers.filter(el => Number(el.dataset.goalFolderId) !== this.dragId), next = siblings[siblings.indexOf(card)+1];
+      this.markDrop(card,placement);
+      return {before:placement.after ? Number(next?.dataset.goalFolderId) || null : Number(card.dataset.goalFolderId)};
+    }
     if (!folder || Number(target.closest('[data-goal-id]')?.dataset.goalId) === this.dragId) return null;
     folder.classList.add('is-drop-target');
-    const drop = this.dropTarget({target,clientY:y},folder);
-    if (drop.card) drop.card.classList.add(drop.after ? 'drop-after' : 'drop-before');
+    const drop = this.dropTarget({target,clientX:x,clientY:y},folder);
+    if (drop.card) this.markDrop(drop.card,drop);
     return {folder:Number(folder.dataset.goalFolder) || null,before:drop.before};
   }
-  clearDrop() { document.querySelectorAll('[data-goal-folder].is-drop-target,.goal-card.drop-before,.goal-card.drop-after').forEach(el => el.classList.remove('is-drop-target','drop-before','drop-after')); }
+  markDrop(card,placement) { card.classList.add(placement.after ? 'drop-after' : 'drop-before'); if (placement.horizontal) card.classList.add('drop-horizontal'); }
+  clearDrop() { document.querySelectorAll('[data-goal-folder].is-drop-target,.goal-folders .drop-before,.goal-folders .drop-after').forEach(el => el.classList.remove('is-drop-target','drop-before','drop-after','drop-horizontal')); }
   endDrag() {
     const drag = this.drag;
     if (drag) {
@@ -235,27 +260,33 @@ class GoalsPage extends PageController {
     }
     this.drag = null; this.dragId = null; this.clearDrop();
     document.body.classList.remove('goals-is-dragging');
-    document.querySelectorAll('.goal-card.is-dragging').forEach(el => el.classList.remove('is-dragging'));
+    document.querySelectorAll('.goal-folders .is-dragging').forEach(el => el.classList.remove('is-dragging'));
   }
   dropTarget(event,folder) {
     const card = event.target.closest('[data-goal-id]');
     if (!card || Number(card.dataset.goalId) === this.dragId) return {before:null};
-    const rect = card.getBoundingClientRect(), after = event.clientY > rect.top+rect.height/2;
-    const siblings = [...folder.querySelectorAll('[data-goal-id]')].filter(el => Number(el.dataset.goalId) !== this.dragId);
+    const peers = [...folder.querySelectorAll('[data-goal-id]')], placement = goalDropPlacement(event,card,peers);
+    const siblings = peers.filter(el => Number(el.dataset.goalId) !== this.dragId);
     const next = siblings[siblings.indexOf(card)+1];
-    return {card,after,before:after ? Number(next?.dataset.goalId) || null : Number(card.dataset.goalId)};
+    return {card,...placement,before:placement.after ? Number(next?.dataset.goalId) || null : Number(card.dataset.goalId)};
   }
   async move(id,folder,before) {
+    return this.persistMove('moveGoal',{id,folder_id:folder,before_id:before},`[data-goal-handle="${id}"]`,`[data-action="goal-folder-open"][data-id="${folder || 0}"]`);
+  }
+  async moveFolder(id,before) {
+    return this.persistMove('moveGoalFolder',{id,before_id:before},`[data-goal-folder-handle="${id}"]`);
+  }
+  async persistMove(action,data,focusSelector,fallbackSelector = null) {
     if (this.moving) return;
     this.moving = true;
     const user = S.user?.id, scroll = mainScrollNavigation.target()?.scrollTop || 0;
     try {
-      await api('moveGoal',{id,folder_id:folder,before_id:before});
+      await api(action,data);
       if (S.user?.id !== user) return;
       await refresh();
       if (S.view !== 'goals') return;
       const scroller = mainScrollNavigation.target(); if (scroller) scroller.scrollTop = scroll;
-      const focus = document.querySelector(`[data-goal-handle="${id}"]`) || document.querySelector(`[data-action="goal-folder-open"][data-id="${folder || 0}"]`);
+      const focus = document.querySelector(focusSelector) || (fallbackSelector ? document.querySelector(fallbackSelector) : null);
       focus?.focus({preventScroll:true}); toast(t('saved'));
     } catch (failure) { toast(failure.message,true); }
     finally { this.moving = false; }

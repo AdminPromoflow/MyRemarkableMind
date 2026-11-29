@@ -26,6 +26,7 @@ return [
         'view/layout/mobile-document.css',
         'view/mindspace/notes.css',
         'view/mindspace/files.css',
+        'view/life/life.css',
         'view/home/diagram-colors.css',
     ],
     'scripts' => [
@@ -62,6 +63,9 @@ return [
         'view/calendar/calendar.js',
         'view/progress/progress.js',
         'view/goals/goals.js',
+        'view/life/data.js',
+        'view/life/life.js',
+        'view/life/preview.js',
         'view/sharing/sharing.js',
         'view/sharing/workspace.js',
         'view/profile/profile.js',

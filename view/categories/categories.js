@@ -1,7 +1,7 @@
 function categoriesPage() {
   const available = (S.data.category_catalog || []).filter((c) => !Number(c.selected));
   return renderTemplate('categories', {
-    prioritySettings: activityPrioritySettings(),
+    prioritySettings: activityPrioritySettings() + pageControllers.life.settings(),
     heading: heading(
       t('settings'),
       t('category_settings_intro'),

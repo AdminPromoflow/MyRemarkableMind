@@ -17,7 +17,7 @@ final class GoalsModel extends BaseModel
         }
         foreach ($this->db->all('SELECT l.* FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE g.owner_user_id=?', [$this->uid()]) as $row) $links[] = $row + ['kind'=>'card'];
         return ['items'=>$this->db->all('SELECT * FROM goals WHERE owner_user_id=? ORDER BY sort_order,id DESC', [$this->uid()]), 'links'=>$links,
-            'folders'=>$this->db->all('SELECT * FROM goal_folders WHERE owner_user_id=? ORDER BY id', [$this->uid()])];
+            'folders'=>$this->db->all('SELECT * FROM goal_folders WHERE owner_user_id=? ORDER BY sort_order,id', [$this->uid()])];
     }
 
     private function owned(int $id): array
@@ -79,7 +79,8 @@ final class GoalsModel extends BaseModel
         $name = Validate::text($data,'name');
         if ($id) $this->db->run('UPDATE goal_folders SET name=? WHERE id=? AND owner_user_id=?',[$name,$id,$this->uid()]);
         else {
-            $this->db->run('INSERT INTO goal_folders(name,owner_user_id) VALUES (?,?)',[$name,$this->uid()]);
+            $order = (int) $this->db->one('SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM goal_folders WHERE owner_user_id=?',[$this->uid()])['next_order'];
+            $this->db->run('INSERT INTO goal_folders(name,owner_user_id,sort_order) VALUES (?,?,?)',[$name,$this->uid(),$order]);
             $id = $this->db->id();
         }
         return ['id'=>$id,'name'=>$name];
@@ -95,6 +96,17 @@ final class GoalsModel extends BaseModel
             $this->db->run('UPDATE goals SET folder_id=NULL,sort_order=? WHERE id=?',[++$order,$goal['id']]);
         }
         $this->db->run('DELETE FROM goal_folders WHERE id=? AND owner_user_id=?',[$id,$this->uid()]);
+    }
+
+    public function moveFolder(array $data): void
+    {
+        $this->lockOrganization();
+        $id = $this->folderId($data['id'] ?? null);
+        $before = $this->folderId($data['before_id'] ?? null);
+        if (!$id || $id === $before) fail('error_validation');
+        $ids = array_map('intval',array_column($this->db->all('SELECT id FROM goal_folders WHERE owner_user_id=? AND id<>? ORDER BY sort_order,id',[$this->uid(),$id]),'id'));
+        array_splice($ids,$before ? array_search($before,$ids,true) : count($ids),0,[$id]);
+        foreach ($ids as $order=>$folder) $this->db->run('UPDATE goal_folders SET sort_order=? WHERE id=? AND owner_user_id=?',[$order,$folder,$this->uid()]);
     }
 
     public function move(array $data): void

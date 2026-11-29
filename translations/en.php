@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 return [
+    ...require __DIR__.'/life-en.php',
     'priority_heading' => 'Importance and urgency',
     'priority_importance' => 'Important',
     'priority_urgency' => 'Urgent',
@@ -1012,7 +1013,9 @@ return [
     'goals_folder_one' => '1 goal',
     'goals_folder_count' => '{count} goals',
     'goals_folder_total' => 'goals in this folder',
-    'goals_directory_hint' => 'Open a folder to see its goals. Drag a goal onto a folder to place it there.',
+    'goals_directory_hint' => 'Drag folders and goals to change their order. Click a folder to open it; drag a goal onto it to place it inside.',
+    'goals_reorder_folder' => 'Move folder',
+    'goals_folder_order_hint' => 'Drag to reorder folders. With a keyboard: Alt + arrow keys.',
     'goals_folder_drag_hint' => 'Drag goals to reorder them. To move a goal out of this folder, drag it onto “My Goals” in the path above.',
     'goals_root_empty' => 'Create a goal here or open a folder to see its contents.',
     'goals_unfiled' => 'No folder',

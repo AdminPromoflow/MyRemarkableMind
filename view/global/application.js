@@ -4,6 +4,7 @@ async function bootstrap() {
   if (userChanged) {
     if (S.user) pageControllers.home.nodeTools.clearClipboard();
     pageControllers.home.reset();
+    pageControllers.life.reset();
     S.sharedWorkspace = null; S.ownedWorkspace = null; S.sharePerson = null; S.sharingTab = 'all';
     S.sharingSidebarExpanded = undefined;
     S.progress = null;
@@ -128,6 +129,7 @@ const pageControllers = {
   calendar: new CalendarPage(),
   progress: new ProgressPage(),
   goals: new GoalsPage(),
+  life: new LifePage(),
   sharing: new SharingPage(),
   profile: new ProfilePage(),
   admin: new AdminPage(),

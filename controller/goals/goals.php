@@ -12,6 +12,7 @@ final class GoalsController
             'saveGoalFolder' => $model->saveFolder($data),
             'deleteGoalFolder' => $model->deleteFolder($data),
             'moveGoal' => $model->move($data),
+            'moveGoalFolder' => $model->moveFolder($data),
             default => fail('error_not_found',404),
         };
     }

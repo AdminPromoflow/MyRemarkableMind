@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 return [
+    ...require __DIR__.'/life-es.php',
     'priority_heading' => 'Importancia y urgencia',
     'priority_importance' => 'Importante',
     'priority_urgency' => 'Urgente',
@@ -1012,7 +1013,9 @@ return [
     'goals_folder_one' => '1 meta',
     'goals_folder_count' => '{count} metas',
     'goals_folder_total' => 'metas en esta carpeta',
-    'goals_directory_hint' => 'Abre una carpeta para ver sus metas. Arrastra una meta sobre una carpeta para guardarla allí.',
+    'goals_directory_hint' => 'Arrastra las carpetas y las metas para cambiar su orden. Haz clic en una carpeta para abrirla; arrastra una meta sobre ella para guardarla dentro.',
+    'goals_reorder_folder' => 'Mover carpeta',
+    'goals_folder_order_hint' => 'Arrastra para cambiar el orden de las carpetas. Con teclado: Alt + flechas.',
     'goals_folder_drag_hint' => 'Arrastra las metas para ordenarlas. Para sacar una meta de esta carpeta, arrástrala a «Mis metas» en la ruta de arriba.',
     'goals_root_empty' => 'Crea una meta aquí o abre una carpeta para ver su contenido.',
     'goals_unfiled' => 'Sin carpeta',

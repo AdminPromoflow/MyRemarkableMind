@@ -12,6 +12,31 @@ def run(owner, other, guest, check):
     other.request('deleteGoalFolder', {'id': folder}, 404)
     owner.request('saveGoalFolder', {'id': folder, 'name': 'Wellbeing'})
     check(next(f for f in owner.data()['goals']['folders'] if f['id'] == folder)['name'] == 'Wellbeing', 'Owners can rename their folders')
+    second_folder = owner.request('saveGoalFolder', {'name': 'Learning'})['id']
+    third_folder = owner.request('saveGoalFolder', {'name': 'Projects'})['id']
+    def folder_order():
+        return [f['id'] for f in owner.data()['goals']['folders']]
+    original_order = folder_order()
+    guest.request('moveGoalFolder', {'id': folder}, 401)
+    owner.request('moveGoalFolder', {'id': folder}, 419, csrf=False)
+    other.request('moveGoalFolder', {'id': folder}, 404)
+    owner.request('moveGoalFolder', {'id': foreign}, 404)
+    owner.request('moveGoalFolder', {'id': folder, 'before_id': foreign}, 404)
+    owner.request('moveGoalFolder', {'id': folder, 'before_id': folder}, 422)
+    owner.request('moveGoalFolder', {'before_id': folder}, 422)
+    check(folder_order() == original_order, 'Unauthorized folder reorders and invalid anchors leave order intact')
+    owner.request('moveGoalFolder', {'id': third_folder, 'before_id': folder}, module='goals')
+    expected = original_order.copy(); expected.remove(third_folder); expected.insert(expected.index(folder), third_folder)
+    check(folder_order() == expected, 'A folder can move before the first folder and persist on a fresh read')
+    owner.request('moveGoalFolder', {'id': third_folder})
+    check(folder_order() == original_order, 'A folder can move to the end')
+    owner.request('moveGoalFolder', {'id': third_folder, 'before_id': second_folder})
+    owner.request('saveGoalFolder', {'id': third_folder, 'name': 'Personal projects'})
+    reordered = folder_order()
+    fourth_folder = owner.request('saveGoalFolder', {'name': 'New folder'})['id']
+    check(folder_order() == reordered + [fourth_folder], 'Renaming keeps manual order and new folders append without resetting it')
+    owner.request('moveGoalFolder', {'id': folder, 'before_id': second_folder})
+    check(folder_order().index(third_folder) < folder_order().index(folder) < folder_order().index(second_folder) and fourth_folder in folder_order(), 'Anchor-based moves retain folders added after a client last loaded the list')
     ids = []
     for timeframe in ['daily', 'weekly', 'monthly', 'yearly', 'decade', 'custom']:
         data = dict(name='Goal '+timeframe, timeframe=timeframe, folder_id=folder)
