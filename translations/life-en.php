@@ -1,5 +1,12 @@
 <?php
 return [
+ 'life_event_contents'=>'Content for this event',
+ 'life_event_content_hint'=>'Diagrams, spreadsheets, notes, boards and other items linked to this experience.',
+ 'life_save_before_content'=>'Your changes will be saved before opening the content selector.',
+ 'life_pending_rating_hint'=>'Save changes also includes this feeling and its rating. To record several, use Add this rating.',
+ 'life_finish_rating'=>'Choose a feeling through the last level and enter its rating before saving. Use Back to change your selection.',
+ 'life_rating_invalid'=>'Enter a whole-number rating between {min} and {max}.',
+ 'life_events_without_ratings'=>'These events have no saved ratings yet. Edit an event, choose a feeling, enter its rating and save your changes.',
  'life'=>'My Life', 'ms_kind_life'=>'Life profile', 'ms_hint_life'=>'A story, its experiences and what you want to build.', 'ms_default_life'=>'My life profile', 'ms_kind_goal'=>'Goal',
  'life_intro'=>'People, areas and moments of your life. A place to understand your story.',
  'life_new'=>'New life profile','life_question'=>'Which area is this about?','life_new_type'=>'New','life_type_name'=>'Classification name','life_profile_name'=>'Profile name','life_description'=>'About this profile',

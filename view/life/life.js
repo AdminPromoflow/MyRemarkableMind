@@ -154,7 +154,7 @@ class LifePage extends PageController {
     const x=index=>left+((width-left-right)/Math.max(1,events.length))*(index+.5),y=value=>bottom-(value-min)/(max-min)*(bottom-top);
     const ticks=[...new Set([min,max,...Array.from({length:5},(_,i)=>Math.round((min+(max-min)*(i+1)/6)*10)/10),...(min<0&&max>0?[0]:[])])].sort((a,b)=>a-b);
     const pointButton=(line,event,index)=>`<g role="button" tabindex="0" data-action="life-point" data-id="${event.id}" data-node="${esc(line.id)}" data-child="${line.hasChildren}" aria-label="${esc(`${event.title}: ${this.label(line)} ${LifeData.number(line.values[event.id])}`)}"><circle cx="${x(index)}" cy="${y(line.values[event.id])}" r="12" fill="transparent"/><circle cx="${x(index)}" cy="${y(line.values[event.id])}" r="5" fill="${esc(line.color)}" stroke="var(--surface)" stroke-width="2"/><title>${esc(`${event.title} · ${this.label(line)}: ${LifeData.number(line.values[event.id])}`)}</title></g>`;
-    const chart=events.length?`<div class="life-pan-scroll"><div style="width:${width}px"><svg class="life-chart" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(t('life_graph_title'))}">${ticks.map(value=>`<line x1="${left}" x2="${width-right}" y1="${y(value)}" y2="${y(value)}" class="${value===0?'life-zero':'life-gridline'}"/><text x="${left-12}" y="${y(value)+5}" text-anchor="end">${value}</text>`).join('')}${lines.map(line=>{
+    const chart=events.length?`${!lines.length?`<p class="life-chart-empty" role="status">${esc(t('life_events_without_ratings'))}</p>`:''}<div class="life-pan-scroll"><div style="width:${width}px"><svg class="life-chart" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(t('life_graph_title'))}">${ticks.map(value=>`<line x1="${left}" x2="${width-right}" y1="${y(value)}" y2="${y(value)}" class="${value===0?'life-zero':'life-gridline'}"/><text x="${left-12}" y="${y(value)+5}" text-anchor="end">${value}</text>`).join('')}${lines.map(line=>{
       let previous=false;const d=events.map((event,i)=>{if(line.values[event.id]===undefined){previous=false;return '';}const command=previous?'L':'M';previous=true;return `${command}${x(i)},${y(line.values[event.id])}`;}).join(' ');
       return `<g style="--aspect-color:${esc(line.color)}"><path d="${d}" class="life-curve-hit" data-action="life-drill" data-node="${esc(line.id)}" data-child="${line.hasChildren}"/><path d="${d}" class="life-curve"/>${events.map((event,i)=>line.values[event.id]===undefined?'':pointButton(line,event,i)).join('')}</g>`;
     }).join('')}</svg><div class="life-pan-events" style="padding-left:${left}px;padding-right:${right}px;grid-template-columns:repeat(${events.length},minmax(0,1fr))">${events.map(event=>`<div class="life-pan-slot"><time>${esc(LifeData.date(event))}</time><span class="life-pan-node"></span><button class="life-pan-card ${state.selected===event.id?'is-selected':''}" data-action="life-point" data-id="${event.id}"><strong>${esc(event.title)}</strong><small>${esc(t('life_'+event.kind))}</small>${icon(event.is_shared?'sharing':'lock')}</button></div>`).join('')}</div></div></div>`:`<div class="life-empty">${esc(t('life_graph_empty'))}</div>`;
@@ -172,7 +172,21 @@ class LifePage extends PageController {
   async form(title,html,submit,wide=true) {
     openModal(title,`<form id="life-form">${html}<div class="form-error" role="alert"></div><div class="form-footer"><button type="button" class="btn ghost" data-action="close-modal">${esc(t('cancel'))}</button><button type="submit" class="btn primary">${esc(t('save'))}</button></div></form>`,wide);
     const form=document.getElementById('life-form');
-    form.addEventListener('submit',async event=>{event.preventDefault();if(form.dataset.busy==='true')return;form.dataset.busy='true';const button=form.querySelector('[type=submit]');button.disabled=true;form.querySelector('.form-error').textContent='';try{await submit(new FormData(form),form);}catch(error){form.querySelector('.form-error').textContent=error.message;}finally{form.dataset.busy='false';button.disabled=false;}});
+    const submitForm=async submitter=>{
+      if(form.dataset.busy==='true')return;
+      form.dataset.busy='true';
+      const buttons=[...form.querySelectorAll('[type=submit],[data-life-submit]')];
+      buttons.forEach(button=>button.disabled=true);
+      form.querySelector('.form-error').textContent='';
+      try { await submit(new FormData(form),form,submitter); }
+      catch(error) { form.querySelector('.form-error').textContent=error.message; }
+      finally { form.dataset.busy='false';buttons.forEach(button=>button.disabled=false); }
+    };
+    form.addEventListener('submit',event=>{event.preventDefault();void submitForm(event.submitter);});
+    form.addEventListener('click',event=>{
+      const button=event.target.closest('[data-life-submit]');
+      if(button&&form.reportValidity())void submitForm(button);
+    });
     return form;
   }
   async newProfile(context={}) {
@@ -199,11 +213,25 @@ class LifePage extends PageController {
     const event=profile.events.find(entry=>entry.id===id),key=crypto.randomUUID();
     const draft={...(event||{}),ratings:structuredClone(event?.ratings||[])};
     const min=event?.scale_min??profile.scale_min,max=event?.scale_max??profile.scale_max;
-    const form=await this.form(event?'life_edit_event':'life_add_event',`${field('title','life_title','text',event?.title||t('life_experience'),{required:true,maxlength:190})}<div class="form-grid">${field('occurred_on','life_date','date',event?.occurred_on||today(),{required:true})}${selectField('date_precision','life_precision',[['day',t('life_day')],['month',t('life_month')],['year',t('life_year')]],event?.date_precision||'day')}${selectField('kind','life_event_kind',['experience','reflection','achievement','plan'].map(kind=>[kind,t('life_'+kind)]),event?.kind||'experience')}</div>${textarea('description','life_what_happened',event?.description||'')}<section class="life-rating-form"><h3>${esc(t('life_feelings'))}</h3><p>${esc(t('life_rating_hint'))} <strong>${min} … ${max}</strong></p><div data-life-ratings></div><div data-life-aspect-picker></div><p class="life-save-status" role="status"></p></section><label class="life-checkbox"><input type="checkbox" name="is_shared" ${event?.is_shared?'checked':''}>${esc(t('life_share_event'))}</label><p class="field-help">${esc(t('life_shared_hint'))}</p>${event?this.button('life-event-delete','life_event_delete',`data-id="${event.id}"`,'text-btn danger'):''}`,async(values,form)=>{await save(values,form);closeModal();this.paint();});
+    const resources=this.resources(profile).filter(resource=>resource.event_id===id&&id);
+    const attachments=`<section class="life-event-attachments"><div><h3>${esc(t('life_event_contents'))}</h3><p>${esc(t('life_event_content_hint'))}</p></div><button type="button" class="btn secondary" data-life-submit data-life-event-content>${icon('plus')}${esc(t('life_add_content'))}</button>${resources.length?`<ul>${resources.map(resource=>`<li>${this.space.kindIcon(resource.kind)}<span>${esc(resource.name)}<small>${esc(this.space.kindLabel(resource.kind))}</small></span></li>`).join('')}</ul>`:''}<p class="field-help">${esc(t('life_save_before_content'))}</p></section>`;
+    const form=await this.form(event?'life_edit_event':'life_add_event',`<div class="life-event-fields">${field('title','life_title','text',event?.title||t('life_experience'),{required:true,maxlength:190})}<div class="form-grid">${field('occurred_on','life_date','date',event?.occurred_on||today(),{required:true})}${selectField('date_precision','life_precision',[['day',t('life_day')],['month',t('life_month')],['year',t('life_year')]],event?.date_precision||'day')}${selectField('kind','life_event_kind',['experience','reflection','achievement','plan'].map(kind=>[kind,t('life_'+kind)]),event?.kind||'experience')}</div>${textarea('description','life_what_happened',event?.description||'')}${attachments}<section class="life-rating-form"><h3>${esc(t('life_feelings'))}</h3><p>${esc(t('life_rating_hint'))} <strong>${min} … ${max}</strong></p><div data-life-ratings></div><div data-life-aspect-picker></div><p class="life-save-status" role="status"></p></section><label class="life-checkbox"><input type="checkbox" name="is_shared" ${event?.is_shared?'checked':''}>${esc(t('life_share_event'))}</label><p class="field-help">${esc(t('life_shared_hint'))}</p>${event?this.button('life-event-delete','life_event_delete',`data-id="${event.id}"`,'text-btn danger'):''}</div>`,async(values,form,submitter)=>{
+      commitPendingRating();
+      await save(values,form);
+      closeModal();
+      if(submitter?.hasAttribute('data-life-event-content'))await this.addContent(draft.id);
+    });
+    form.closest('dialog').classList.add('life-event-modal');
     const save=async(values,host)=>{
       const result=await api('saveLifeEvent',{profile_id:profile.item_id,...Object.fromEntries(values),id:draft.id||0,version:draft.version||0,client_key:key,ratings:draft.ratings.map(r=>({aspect_id:r.aspect_id,value:r.value})),is_shared:values.has('is_shared')});
-      this.apply(result);const saved=result.events.find(entry=>entry.id===result.saved_event_id);if(saved){draft.id=saved.id;draft.version=saved.version;this.state().selected=saved.id;}
+      this.apply(result);
+      const saved=result.events.find(entry=>entry.id===result.saved_event_id);
+      if(saved){
+        draft.id=saved.id;draft.version=saved.version;
+        Object.assign(this.state(profile.item_id),{selected:saved.id,scale:LifeData.scaleKey(saved),path:[]});
+      }
       host.querySelector('.life-save-status').textContent=t('ms_saved');
+      this.paint();
     };
     let path=[];
     const nodes=profile.catalog.aspects.filter(node=>LifeData.active(profile.catalog.aspects,node));
@@ -211,7 +239,18 @@ class LifePage extends PageController {
     const drawRatings=()=>{ratingsHost.innerHTML=draft.ratings.map((rating,index)=>`<div class="life-chosen-rating"><span>${esc(rating.path.map(node=>this.label(node)).join(' › '))}</span><strong>${rating.value}</strong><button type="button" data-remove-rating="${index}" aria-label="${esc(t('life_remove_rating'))}">${icon('close')}</button></div>`).join('');};
     const drawPicker=()=>{
       const parent=path.at(-1)?.id||null,children=nodes.filter(node=>node.parent_id===parent);
-      picker.innerHTML=`<p><strong>${esc(t('life_choose_aspect'))}</strong></p><nav>${path.length?`<button type="button" data-picker-back>${icon('chevron','flip')}${esc(t('back'))}</button>`:''}${path.map(node=>esc(this.label(node))).join(' › ')}</nav>${children.length?`<div class="life-aspect-options">${children.map(node=>`<button type="button" data-picker-node="${esc(node.id)}" style="--aspect-color:${esc(node.color)}">${esc(this.label(node))}${nodes.some(child=>child.parent_id===node.id)?' ›':''}</button>`).join('')}</div>`:parent?`<div class="life-value-picker"><label>${esc(t('life_intensity'))}<input type="number" data-picker-number min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}"></label><input type="range" data-picker-range min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}" aria-label="${esc(t('life_intensity'))}"><button type="button" class="btn secondary" data-picker-add>${esc(t('life_select_rating'))}</button></div>`:`<p>${esc(t('life_no_ratings'))}</p>`}`;
+      picker.innerHTML=`<p><strong>${esc(t('life_choose_aspect'))}</strong></p><nav>${path.length?`<button type="button" data-picker-back>${icon('chevron','flip')}${esc(t('back'))}</button>`:''}${path.map(node=>esc(this.label(node))).join(' › ')}</nav>${children.length?`<div class="life-aspect-options">${children.map(node=>`<button type="button" data-picker-node="${esc(node.id)}" style="--aspect-color:${esc(node.color)}">${esc(this.label(node))}${nodes.some(child=>child.parent_id===node.id)?' ›':''}</button>`).join('')}</div>`:parent?`<div class="life-value-picker"><label>${esc(t('life_intensity'))}<input type="number" data-picker-number min="${min}" max="${max}" step="1" required value="${Math.min(max,Math.max(min,0))}"></label><input type="range" data-picker-range min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}" aria-label="${esc(t('life_intensity'))}"><button type="button" class="btn secondary" data-picker-add>${esc(t('life_select_rating'))}</button></div><p class="field-help">${esc(t('life_pending_rating_hint'))}</p>`:`<p>${esc(t('life_no_ratings'))}</p>`}`;
+    };
+    // Both Save and Add content include the selected leaf, even without Add this rating.
+    const commitPendingRating=()=>{
+      if(!path.length)return;
+      const input=picker.querySelector('[data-picker-number]');
+      if(!input)throw new Error(t('life_finish_rating'));
+      if(!input.reportValidity())throw new Error(t('life_rating_invalid',{min,max}));
+      const leaf=path.at(-1),rating={aspect_id:leaf.id,value:Number(input.value),path:structuredClone(path)};
+      const index=draft.ratings.findIndex(entry=>entry.aspect_id===leaf.id);
+      if(index>=0)draft.ratings[index]=rating;else draft.ratings.push(rating);
+      path=[];drawRatings();drawPicker();
     };
     picker.addEventListener('input',event=>{if(event.target.matches('[data-picker-range]'))picker.querySelector('[data-picker-number]').value=event.target.value;if(event.target.matches('[data-picker-number]')&&event.target.validity.valid)picker.querySelector('[data-picker-range]').value=event.target.value;});
     form.addEventListener('click',async event=>{
@@ -221,12 +260,7 @@ class LifePage extends PageController {
       else {
         if(form.dataset.busy==='true')return;
         if(button.hasAttribute('data-remove-rating'))draft.ratings.splice(Number(button.dataset.removeRating),1);
-        else {
-          const input=picker.querySelector('[data-picker-number]');if(!input.reportValidity())return;
-          const leaf=path.at(-1),rating={aspect_id:leaf.id,value:Number(input.value),path:structuredClone(path)},index=draft.ratings.findIndex(r=>r.aspect_id===leaf.id);
-          if(index>=0)draft.ratings[index]=rating;else draft.ratings.push(rating);
-          path=[];drawPicker();
-        }
+        else {try{commitPendingRating();}catch(error){form.querySelector('.form-error').textContent=error.message;return;}}
         drawRatings();
         if(!form.reportValidity())return;
         form.dataset.busy='true';button.disabled=true;form.querySelector('.life-save-status').textContent=t('ms_saving');

@@ -1,5 +1,12 @@
 <?php
 return [
+ 'life_event_contents'=>'Contenidos de este evento',
+ 'life_event_content_hint'=>'Diagramas, spreadsheets, notas, tableros y otros elementos vinculados a esta experiencia.',
+ 'life_save_before_content'=>'Se guardarán tus cambios antes de abrir el selector de contenido.',
+ 'life_pending_rating_hint'=>'Guardar cambios también incluye este sentimiento y su intensidad. Para registrar varios, pulsa Añadir esta valoración.',
+ 'life_finish_rating'=>'Elige un sentimiento hasta el último nivel e indica su intensidad antes de guardar. Puedes usar Volver para cambiar la selección.',
+ 'life_rating_invalid'=>'Indica una intensidad entera entre {min} y {max}.',
+ 'life_events_without_ratings'=>'Estos eventos todavía no tienen valoraciones guardadas. Edita uno, elige un sentimiento, indica su intensidad y guarda los cambios.',
  'life'=>'My Life', 'ms_kind_life'=>'Perfil de vida', 'ms_hint_life'=>'Una historia, sus experiencias y lo que quieres construir.', 'ms_default_life'=>'Mi perfil de vida', 'ms_kind_goal'=>'Meta',
  'life_intro'=>'Personas, áreas y momentos de tu vida. Un lugar para comprender tu historia.',
  'life_new'=>'Nuevo perfil de vida','life_question'=>'¿De qué área es?','life_new_type'=>'Nuevo','life_type_name'=>'Nombre de la clasificación','life_profile_name'=>'Nombre del perfil','life_description'=>'Sobre este perfil',

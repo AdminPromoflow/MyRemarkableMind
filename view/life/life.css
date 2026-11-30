@@ -185,6 +185,32 @@
 .life-checkbox { display: flex; gap: 10px; align-items: center; margin: 18px 0; }
 .life-checkbox input, .life-archive-filter input { width: auto; }
 .life-save-status { color: var(--muted); font-size: 13px; }
+.life-event-attachments {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px;
+  margin: 20px 0 24px;
+  border: 1px solid var(--lavender);
+  border-radius: 14px;
+  background: var(--lavender-wash);
+}
+.life-event-attachments > div { flex: 1; min-width: 180px; }
+.life-event-attachments h3 { margin: 0 0 6px; font-size: 16px; }
+.life-event-attachments p { margin: 0; font-size: 13px; line-height: 1.5; }
+.life-event-attachments > .field-help { width: 100%; }
+.life-event-attachments ul { list-style: none; padding: 0; margin: 0; width: 100%; }
+.life-event-attachments li { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+.life-event-attachments li small { display: block; color: var(--muted); margin-top: 3px; }
+dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
+.life-event-modal .modal-header { flex-shrink: 0; }
+.life-event-modal .modal-body { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.life-event-modal #life-form { display: flex; flex-direction: column; min-height: 0; }
+.life-event-fields { min-height: 0; overflow-y: auto; padding: 22px 28px; }
+.life-event-modal .form-footer { flex-shrink: 0; margin: 0; padding: 16px 28px; background: var(--surface); }
+.life-event-modal .form-error { flex-shrink: 0; padding: 0 28px; }
+.life-chart-empty { padding: 14px; border-radius: 10px; background: var(--lavender-wash); color: var(--purple-dark); font-size: 14px; }
 .life-settings { margin-bottom: 24px; }
 .life-settings-controls { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
 .life-settings-controls label { display: grid; gap: 8px; }
