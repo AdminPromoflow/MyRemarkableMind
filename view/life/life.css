@@ -182,6 +182,31 @@
 .life-type-chooser .icon { width: 18px; }
 .life-aspect-options { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
 .life-aspect-options button { padding: 12px 16px; border: 2px solid var(--aspect-color); border-radius: 12px; }
+.life-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
+.life-picker-trail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; margin: 12px 0 0; font-size: 14px; }
+.life-picker-trail button { padding: 8px 10px; border-radius: 8px; background: var(--lavender-wash); }
+.life-picker-trail > span { color: var(--muted); }
+.life-wheel-toolbar { display: flex; justify-content: flex-end; }
+.life-wheel-scroll { overflow: auto; overscroll-behavior: contain; margin: 4px 0 12px; border-radius: 12px; }
+.life-emotion-wheel { display: block; width: 100%; height: auto; overflow: visible; }
+.life-wheel-scroll.is-zoomed .life-emotion-wheel { width: 150%; min-width: 960px; max-width: none; }
+.life-wheel-sector { cursor: pointer; outline: none; }
+.life-wheel-sector path { fill: color-mix(in srgb, var(--aspect-color) 42%, white); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; transition: fill .18s ease; }
+.life-wheel-sector text { fill: #302a38; font-family: inherit; font-weight: 550; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.life-wheel-sector[data-wheel-level="1"] text { font-weight: 700; }
+.life-wheel-sector[aria-disabled="true"] { cursor: default; }
+.life-wheel-sector[aria-disabled="true"] path { fill: color-mix(in srgb, var(--aspect-color) 18%, #bdbac1); }
+.life-wheel-sector[aria-disabled="true"] text { fill: #514b58; }
+.life-wheel-sector.is-selected path { fill: color-mix(in srgb, var(--aspect-color) 68%, white); stroke: #494052; stroke-width: 3; }
+.life-wheel-sector[aria-disabled="false"]:hover path { fill: color-mix(in srgb, var(--aspect-color) 58%, white); }
+.life-wheel-sector:focus-visible path { stroke: #251735; stroke-width: 5; stroke-dasharray: 7 3; }
+[data-wheel-choices] { margin: 12px 0; font-size: 14px; }
+[data-wheel-choices] summary { cursor: pointer; color: var(--purple-dark); padding: 8px 0; }
+.life-graph-empty { display: grid; justify-items: center; gap: 18px; padding: 32px 20px; margin: 16px 0; border: 1px dashed var(--lavender); border-radius: 14px; text-align: center; }
+.life-graph-manager .life-catalog-node summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.life-graph-manager .life-catalog-node summary > span { flex: 1; min-width: 120px; }
+.life-graph-manager .life-catalog-node summary button { margin: 0; font-size: 14px; padding: 6px; }
+.life-graph-manager .life-catalog-node > div { margin-left: 16px; border-left: 1px solid var(--line); padding-left: 8px; }
 .life-value-picker, .life-chosen-rating { display: flex; gap: 12px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
 .life-value-picker input[type="range"] { flex: 1; min-width: 140px; }
 .life-value-picker input[type="number"] { width: 100px; }
@@ -208,7 +233,7 @@
 .life-event-attachments ul { list-style: none; padding: 0; margin: 0; width: 100%; }
 .life-event-attachments li { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
 .life-event-attachments li small { display: block; color: var(--muted); margin-top: 3px; }
-dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow: hidden; width: min(1060px, calc(100% - 28px)); }
 .life-event-modal .modal-header { flex-shrink: 0; }
 .life-event-modal .modal-body { display: flex; flex-direction: column; min-height: 0; padding: 0; }
 .life-event-modal #life-form { display: flex; flex-direction: column; min-height: 0; }
@@ -239,6 +264,13 @@ dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow:
   .life-diary-layout, .life-panorama { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
+  .life-event-fields { padding: 18px 14px; }
+  .life-event-modal .form-footer { padding: 14px; }
+  .life-picker-heading { align-items: flex-start; }
+  .life-picker-heading > strong { flex: 1; }
+  .life-picker-heading .text-btn { font-size: 14px; }
+  .life-value-picker > label, .life-value-picker > .btn { width: 100%; }
+  .life-chosen-rating span { min-width: 140px; }
   .life-profile { padding: 12px; }
   .life-header-actions { width: 100%; }
   .life-tabs { gap: 18px; }

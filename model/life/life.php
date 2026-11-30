@@ -54,14 +54,17 @@ final class LifeModel extends BaseModel
         if (!isset($nodes[$id]) && count($nodes) >= 1000) fail('error_validation');
         $name = Validate::text($entry,'name',80);
         $clean = ['id'=>$id,'name'=>$name,'archived'=>(bool)self::flag($entry['archived'] ?? false)];
+        if (isset($nodes[$id]['name_en']) && $name === $nodes[$id]['name']) $clean['name_en']=$nodes[$id]['name_en'];
         if ($entity === 'aspects') {
+            $kind = Validate::choice($entry['event_kind'] ?? ($nodes[$id]['event_kind'] ?? 'experience'),['experience','reflection','achievement','plan']);
+            if (isset($nodes[$id]) && ($nodes[$id]['event_kind'] ?? 'experience') !== $kind) fail('error_validation');
             $parent = empty($entry['parent_id']) ? null : self::key($entry['parent_id']);
-            if ($parent && (!isset($nodes[$parent]) || $nodes[$parent]['archived'])) fail('error_validation');
+            if ($parent && (!isset($nodes[$parent]) || $nodes[$parent]['archived'] || ($nodes[$parent]['event_kind'] ?? 'experience') !== $kind)) fail('error_validation');
             $color = $entry['color'] ?? '#8e78b8';
             if (!is_string($color) || !preg_match('/^#[a-fA-F0-9]{6}$/D',$color)) fail('error_validation');
-            $clean += ['parent_id'=>$parent,'color'=>$color];
+            $clean += ['parent_id'=>$parent,'color'=>$color,'event_kind'=>$kind];
         }
-        foreach ($nodes as $other) if ($other['id'] !== $id && !$other['archived'] && ($other['parent_id'] ?? null) === ($clean['parent_id'] ?? null) && mb_strtolower($other['name']) === mb_strtolower($name)) fail('error_duplicate',409);
+        foreach ($nodes as $other) if ($other['id'] !== $id && !$other['archived'] && ($other['event_kind'] ?? 'experience') === ($clean['event_kind'] ?? 'experience') && ($other['parent_id'] ?? null) === ($clean['parent_id'] ?? null) && mb_strtolower($other['name']) === mb_strtolower($name)) fail('error_duplicate',409);
         $nodes[$id] = $clean;
         if ($entity === 'aspects') foreach ($nodes as $node) {
             $seen = []; $cursor = $node['id'];
@@ -174,6 +177,7 @@ final class LifeModel extends BaseModel
             if ($retry=$this->db->one('SELECT id FROM life_events WHERE profile_id=? AND client_key=?',[$profile['item_id'],$key])) return $this->profile((int)$profile['item_id']) + ['saved_event_id'=>(int)$retry['id']];
         }
         $precision = Validate::choice($data['date_precision'] ?? 'day',['day','month','year']);
+        $kind = Validate::choice($data['kind'] ?? 'experience',['experience','reflection','achievement','plan']);
         $date = Validate::date($data['occurred_on'] ?? '');
         if ($precision==='month') $date=substr($date,0,7).'-01';
         if ($precision==='year') $date=substr($date,0,4).'-01-01';
@@ -190,11 +194,11 @@ final class LifeModel extends BaseModel
             $seen[$aspectId]=true;
             $value=self::integer($rating['value'] ?? null,$min,$max);
             // An existing observation keeps its original classification and labels.
-            $path=$previous[$aspectId]['path'] ?? [];
+            $path=($old && $old['kind'] === $kind) ? ($previous[$aspectId]['path'] ?? []) : [];
             if (!$path) {
                 $cursor=$aspectId; $visited=[];
                 while ($cursor) {
-                    if (!isset($aspects[$cursor]) || $aspects[$cursor]['archived'] || isset($visited[$cursor]) || count($visited)>=8) fail('error_validation');
+                    if (!isset($aspects[$cursor]) || $aspects[$cursor]['archived'] || ($aspects[$cursor]['event_kind'] ?? 'experience') !== $kind || isset($visited[$cursor]) || count($visited)>=8) fail('error_validation');
                     $visited[$cursor]=true; $node=$aspects[$cursor];
                     array_unshift($path,array_intersect_key($node,array_flip(['id','name','name_en','color'])));
                     $cursor=$node['parent_id'];
@@ -202,7 +206,7 @@ final class LifeModel extends BaseModel
             }
             $clean[]=['aspect_id'=>$aspectId,'value'=>$value,'path'=>$path];
         }
-        $values=[Validate::text($data,'title',190),$date,$precision,Validate::choice($data['kind'] ?? 'experience',['experience','reflection','achievement','plan']),Validate::text($data,'description',20000,false),$min,$max,json_encode($clean,JSON_THROW_ON_ERROR),self::flag($data['is_shared'] ?? false)];
+        $values=[Validate::text($data,'title',190),$date,$precision,$kind,Validate::text($data,'description',20000,false),$min,$max,json_encode($clean,JSON_THROW_ON_ERROR),self::flag($data['is_shared'] ?? false)];
         if ($old) $this->db->run('UPDATE life_events SET title=?,occurred_on=?,date_precision=?,kind=?,description=?,scale_min=?,scale_max=?,ratings_json=?,is_shared=?,version=version+1 WHERE id=?',[...$values,$id]);
         else $this->db->run('INSERT INTO life_events(title,occurred_on,date_precision,kind,description,scale_min,scale_max,ratings_json,is_shared,profile_id,client_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[...$values,$profile['item_id'],$key]);
         if (!$old) $id=$this->db->id();

@@ -16,7 +16,7 @@ async function fixture({ existing = false } = {}) {
   let profile = { item_id: 7, permission: 'owner', scale_min: -10, scale_max: 10,
     catalog: { aspects: nodes }, events: existing ? [original] : [], resources: [] };
   const calls = [], listeners = {}, picker = { innerHTML: '', addEventListener() {} };
-  const number = { value: '0', reportValidity: () => true };
+  const number = { value: '0', validity: { valid: true }, reportValidity: () => true };
   picker.querySelector = selector => selector === '[data-picker-number]' && picker.innerHTML.includes('data-picker-number') ? number : null;
   const ratings = { innerHTML: '' }, status = { textContent: '' }, error = { textContent: '' };
   const fields = new Map([['title', 'Una experiencia'], ['occurred_on', '2026-11-29'], ['date_precision', 'day'], ['kind', 'experience'], ['description', 'Reflexión']]);
@@ -44,7 +44,7 @@ async function fixture({ existing = false } = {}) {
       return { ...profile, events: [saved], saved_event_id: saved.id };
     }
   });
-  vm.runInContext(fs.readFileSync('view/life/data.js', 'utf8') + '\n' + fs.readFileSync('view/life/life.js', 'utf8') + '\nthis.LifePage = LifePage;', context);
+  vm.runInContext(['data.js', 'emotion-wheel.js', 'life.js'].map(file => fs.readFileSync(`view/life/${file}`, 'utf8')).join('\n') + '\nthis.LifePage = LifePage;', context);
   const page = Object.create(context.LifePage.prototype);
   page.current = () => profile;
   page.resources = () => [];
@@ -52,12 +52,14 @@ async function fixture({ existing = false } = {}) {
   page.apply = result => { profile = result; calls.push({ type: 'apply' }); };
   page.paint = () => calls.push({ type: 'paint' });
   page.addContent = async eventId => calls.push({ type: 'content', eventId });
-  page.form = async (title, html, handler) => { submit = handler; return form; };
+  let formHTML;
+  page.form = async (title, html, handler) => { formHTML = html; submit = handler; return form; };
   await page.eventForm(existing ? 42 : 0);
   const button = attributes => ({ dataset: { pickerNode: attributes['data-picker-node'] }, hasAttribute: key => Object.hasOwn(attributes, key) });
   const click = attributes => listeners.click({ target: { closest: () => button(attributes) } });
   return {
-    calls, state, fields, status, error, number,
+    calls, state, fields, status, error, number, picker, formHTML, click,
+    changeKind(kind) { fields.set('kind', kind); listeners.change({ target: { name: 'kind', value: kind } }); },
     setFail: value => { failSave = value; },
     async select(value) { for (const id of ['happy', 'calm', 'loving']) await click({ 'data-picker-node': id }); number.value = String(value); },
     submit: (content = false) => submit(new Map(fields), form, button(content ? { 'data-life-event-content': '' } : {})),
@@ -73,6 +75,42 @@ test('Save includes a pending leaf and preserves existing ratings without Add th
   assert.equal(payload.id, 42); assert.equal(payload.version, 3);
   assert.equal(f.state.selected, 42); assert.equal(f.state.scale, '-10:10'); assert.equal(f.state.path.length, 0);
   assert.deepEqual(f.calls.map(call => call.type), ['save', 'apply', 'paint', 'close']);
+});
+
+test('Attachments are placed after the feelings and visibility, just before Delete event', async () => {
+  const f = await fixture({ existing: true });
+  assert.ok(f.formHTML.indexOf('life-event-attachments') > f.formHTML.indexOf('name="is_shared"'));
+  assert.ok(f.formHTML.indexOf('life-event-attachments') < f.formHTML.indexOf('data-action="life-event-delete"'));
+});
+
+test('Inactive rings cannot be selected, and changing a root replaces the whole branch', async () => {
+  const f = await fixture();
+  await f.click({ 'data-picker-node': 'loving' });
+  assert.ok(!f.picker.innerHTML.includes('data-picker-number'));
+  await f.select(7);
+  await f.click({ 'data-picker-node': 'sad' });
+  await f.click({ 'data-picker-node': 'loving' }); // Now inactive, even if dispatched directly.
+  f.number.value = '2';
+  await f.submit();
+  assert.deepEqual(f.calls[0].payload.ratings, [{ aspect_id: 'sad', value: 2 }]);
+});
+
+test('Other event types start empty and changing back restores the experience draft', async () => {
+  const f = await fixture(); await f.select(9);
+  for (const kind of ['reflection', 'achievement', 'plan']) {
+    f.changeKind(kind);
+    assert.ok(f.picker.innerHTML.includes('life_graph_unconfigured'));
+    assert.ok(!f.picker.innerHTML.includes('life-emotion-wheel'));
+    assert.ok(f.picker.innerHTML.includes('data-picker-manage'));
+  }
+  f.changeKind('experience'); await f.submit();
+  assert.deepEqual(f.calls[0].payload.ratings, [{ aspect_id: 'loving', value: 9 }]);
+});
+
+test('Saving another event type excludes the experience draft', async () => {
+  const f = await fixture(); await f.select(9); f.changeKind('reflection'); await f.submit();
+  assert.equal(f.calls[0].payload.kind, 'reflection');
+  assert.deepEqual(f.calls[0].payload.ratings, []);
 });
 
 test('Add content saves the selected rating and uses the newly persisted event id', async () => {

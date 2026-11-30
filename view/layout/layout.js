@@ -46,6 +46,7 @@ function render() {
   }
   mainScrollNavigation.sync();
   if (S.user && S.mode === 'personal') pageControllers.life.mount();
+  if (S.user && S.mode === 'personal') pageControllers.lifeAnalysis.mount();
 }
 
 function shell() {
@@ -102,7 +103,7 @@ function personalPage() {
     {
       home: () => pageControllers.home.mindspace.homeList(),
       mindspaces: () => hasMindSpaceTarget() ? homePage() : pageControllers.home.mindspace.directory(),
-      life: () => Number(new URL(location.href).searchParams.get('life_id')) ? pageControllers.life.renderProfile(Number(new URL(location.href).searchParams.get('life_id'))) : pageControllers.life.directory(),
+      life: () => pageControllers.lifeAnalysis.active() ? pageControllers.lifeAnalysis.view() : Number(new URL(location.href).searchParams.get('life_id')) ? pageControllers.life.renderProfile(Number(new URL(location.href).searchParams.get('life_id'))) : pageControllers.life.directory(),
       habits: habitsPage,
       categoryWeek: categoryWeekPage,
       routine: routinePage,
@@ -146,7 +147,7 @@ async function navigate(view) {
     view = 'overview';
   if (S.mode === 'personal' && ['home', 'mindspaces', 'life', 'calendar','pendings','habits','goals','progress'].includes(view)) {
     const url = new URL(location.href);
-    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'life_id', 'life_event', 'life_return']) url.searchParams.delete(key);
+    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'life_id', 'life_event', 'life_return', 'life_analysis']) url.searchParams.delete(key);
     if (view !== 'home') url.searchParams.set('view', view);
     history.replaceState(null, '', url.href);
     pageControllers.home.reset();

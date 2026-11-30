@@ -1,6 +1,10 @@
 <?php
 // Public AJAX actions grouped by feature; never resolve a path from user input.
 return [
+    'lifeAnalysisViews' => 'life',
+    'lifeAnalysis' => 'life',
+    'saveLifeAnalysisView' => 'life',
+    'deleteLifeAnalysisView' => 'life',
     'lifeProfile' => 'life',
     'lifeResource' => 'life',
     'lifeFile' => 'life',

@@ -29,7 +29,7 @@ def run(owner, other, guest, check):
     event_data = {
         'profile_id': item['id'], 'client_key': key(),
         'title': 'Una conversación', 'occurred_on': '2026-05-17',
-        'date_precision': 'month', 'kind': 'reflection',
+        'date_precision': 'month', 'kind': 'experience',
         'description': 'Mi reflexión', 'is_shared': False,
         'ratings': [{'aspect_id': 'emotion-happy-5-0', 'value': -7}]
     }
@@ -57,6 +57,38 @@ def run(owner, other, guest, check):
     updated = call('saveLifeCatalog', {'entity': 'aspects', 'version': catalog['version'], 'entry': custom})
     call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'], 'entry': {**custom, 'parent_id': custom['id']}}, expected=422)
     assert all(n['id'] != custom['id'] for n in other.data()['life']['catalog']['aspects'])
+
+    # Each event type owns an independent editable graph; legacy nodes are Experience.
+    scoped = {}
+    for kind in ['reflection', 'achievement', 'plan']:
+        entry = {**custom, 'id': key(), 'event_kind': kind}
+        updated = call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'], 'entry': entry})
+        scoped[kind] = entry
+        assert next(n for n in updated['aspects'] if n['id'] == entry['id'])['event_kind'] == kind
+    call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'],
+         'entry': {**scoped['reflection'], 'parent_id': custom['id']}}, expected=422)
+    call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'],
+         'entry': {**scoped['reflection'], 'event_kind': 'plan'}}, expected=422)
+    call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'],
+         'entry': {**custom, 'id': key(), 'event_kind': 'invalid'}}, expected=422)
+    for kind, entry in scoped.items():
+        scoped_event = {**event_data, 'client_key': key(), 'kind': kind,
+                        'ratings': [{'aspect_id': entry['id'], 'value': 3}]}
+        saved = call('saveLifeEvent', scoped_event)
+        saved_event = next(e for e in saved['events'] if e['id'] == saved['saved_event_id'])
+        assert saved_event['kind'] == kind and saved_event['ratings'][0]['aspect_id'] == entry['id']
+        call('saveLifeEvent', {**scoped_event, 'client_key': key(),
+             'ratings': [{'aspect_id': 'emotion-fear-0-0', 'value': 3}]}, expected=422)
+        call('saveLifeEvent', {**scoped_event, 'id': saved_event['id'], 'version': saved_event['version'],
+             'kind': 'experience'}, expected=422)
+    removed = {**scoped['reflection'], 'archived': True}
+    updated = call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'], 'entry': removed})
+    call('saveLifeEvent', {**event_data, 'client_key': key(), 'kind': 'reflection',
+         'ratings': [{'aspect_id': removed['id'], 'value': 2}]}, expected=422)
+    updated = call('saveLifeCatalog', {'entity': 'aspects', 'version': updated['version'],
+                   'entry': {**removed, 'archived': False}})
+    assert not next(n for n in updated['aspects'] if n['id'] == removed['id'])['archived']
+    check(True, 'Editable event graphs remain separate, reject cross-type ratings and support removal/restoration')
     check(True, 'Custom feelings are private and cannot form a cycle')
     resources = {}
     for kind in ['notes', 'kanban', 'spreadsheet', 'diagram', 'habits', 'files', 'goal']:

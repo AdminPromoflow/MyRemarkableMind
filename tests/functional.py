@@ -296,6 +296,8 @@ try:
  test_goal_organization(ms_owner, ms_other, guest, check)
  from life_acceptance import run as test_life
  test_life(ms_owner, ms_other, guest, check)
+ from life_analysis_acceptance import run as test_life_analysis
+ test_life_analysis(ms_owner, ms_other, guest, check)
  subprocess.run([PHP,'tests/constraints.php'],cwd=ROOT,env=env,check=True)
  (ROOT/'tests/.runtime/environment.json').write_text(json.dumps({'database':DB,'base_url':BASE,'env':{k:v for k,v in env.items() if k.startswith('RUTINA_')}},indent=2))
  check(True,'All tests ran against a dedicated MySQL database, without touching Aleina’s real data')

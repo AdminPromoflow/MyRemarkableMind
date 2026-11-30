@@ -46,13 +46,13 @@ class LifePage extends PageController {
     const profiles=this.data.profiles.filter(profile=>!profile.archived);
     const types=[...this.types()];
     for(const profile of profiles) if(!types.some(type=>type.id===profile.category_key)) types.push({id:profile.category_key,name:profile.category_key});
-    return `<section class="life-sidebar"><div class="nav-item ms-sidebar-heading ${current?'active':''}"><button class="ms-sidebar-link" data-action="life-home">${icon('heart')}<span>${esc(t('life'))}</span></button><button class="ms-sidebar-toggle" data-action="life-toggle" aria-label="${esc(t('life'))}" aria-expanded="${open}" aria-controls="life-sidebar-list"><span class="ms-sidebar-chevron" aria-hidden="true">›</span></button></div><div id="life-sidebar-list" class="mindspace-explorer" ${open?'':'hidden'}>${types.filter(type=>!type.archived||profiles.some(p=>p.category_key===type.id)).map(type=>`<details data-life-group="${esc(type.id)}" ${this.stored(`group:${type.id}`,false)?'open':''}><summary>${esc(this.label(type))}<small>${profiles.filter(p=>p.category_key===type.id).length}</small></summary><div class="ms-tree-children">${profiles.filter(p=>p.category_key===type.id).map(profile=>`<button class="${this.currentId()===profile.item_id?'is-current':''}" data-action="life-open" data-id="${profile.item_id}">${icon(profile.permission==='viewer'?'sharing':'heart')}<span>${esc(profile.name)}</span></button>`).join('')}</div></details>`).join('')}${this.button('life-new','life_new','','ms-sidebar-add')}</div></section>`;
+    return `<section class="life-sidebar"><div class="nav-item ms-sidebar-heading ${current?'active':''}"><button class="ms-sidebar-link" data-action="life-home">${icon('heart')}<span>${esc(t('life'))}</span></button><button class="ms-sidebar-toggle" data-action="life-toggle" aria-label="${esc(t('life'))}" aria-expanded="${open}" aria-controls="life-sidebar-list"><span class="ms-sidebar-chevron" aria-hidden="true">›</span></button></div><div id="life-sidebar-list" class="mindspace-explorer" ${open?'':'hidden'}>${types.filter(type=>!type.archived||profiles.some(p=>p.category_key===type.id)).map(type=>`<details data-life-group="${esc(type.id)}" ${this.stored(`group:${type.id}`,false)?'open':''}><summary>${esc(this.label(type))}<small>${profiles.filter(p=>p.category_key===type.id).length}</small></summary><div class="ms-tree-children">${profiles.filter(p=>p.category_key===type.id).map(profile=>`<button class="${this.currentId()===profile.item_id?'is-current':''}" data-action="life-open" data-id="${profile.item_id}">${icon(profile.permission==='viewer'?'sharing':'heart')}<span>${esc(profile.name)}</span></button>`).join('')}</div></details>`).join('')}${this.button('la-open','la_analyze','','ms-sidebar-add')}${this.button('life-new','life_new','','ms-sidebar-add')}</div></section>`;
   }
   directory() {
     if(!this.data.available) return `<section class="life-directory">${heading(t('life'),t('life_setup'))}</section>`;
     const profiles=this.data.profiles.filter(p=>this.showArchived||!p.archived);
     const groups=[...new Set([...this.types().filter(type=>!type.archived).map(type=>type.id),...profiles.map(p=>p.category_key)])];
-    return `<section class="life-directory">${heading(t('life'),t('life_intro'),this.button('life-new','life_new','','btn primary'))}${this.invitations()}<label class="life-archive-filter"><input type="checkbox" data-life-directory-archived ${this.showArchived?'checked':''}>${esc(t('life_show_archived'))}</label>${!profiles.length?`<div class="life-empty">${icon('heart')}<h2>${esc(t('life_empty'))}</h2><p>${esc(t('life_empty_hint'))}</p></div>`:groups.map(key=>{
+    return `<section class="life-directory">${heading(t('life'),t('life_intro'),this.button('la-open','la_analyze')+this.button('life-new','life_new','','btn primary'))}${this.invitations()}<label class="life-archive-filter"><input type="checkbox" data-life-directory-archived ${this.showArchived?'checked':''}>${esc(t('life_show_archived'))}</label>${!profiles.length?`<div class="life-empty">${icon('heart')}<h2>${esc(t('life_empty'))}</h2><p>${esc(t('life_empty_hint'))}</p></div>`:groups.map(key=>{
       const entries=profiles.filter(profile=>profile.category_key===key);
       if(!entries.length) return '';
       return `<section class="life-directory-group"><h2>${esc(this.categoryName(key))}</h2><div class="life-profile-grid">${entries.map(profile=>`<button class="life-profile-card" data-action="life-open" data-id="${profile.item_id}"><span class="life-avatar">${esc(profile.name.slice(0,1))}</span><strong>${esc(profile.name)}</strong><small>${esc(profile.permission==='viewer'?t('life_shared_by',{name:profile.owner_name}):profile.archived?t('life_archived'):t('life_private'))}</small><p>${esc((profile.description||'').slice(0,140))}</p></button>`).join('')}</div></section>`;
@@ -68,7 +68,7 @@ class LifePage extends PageController {
     this.recipientPreview=false;this.selectedProfile=id;
     this.cache.delete(id);this.failures.delete(id);
     if(eventId) this.state(id).selected=eventId;
-    const url=new URL(location.href);for(const key of ['view','space','folder','item','diagram','topic','cell','card','column','habit','shared','life_id','life_return','life_event'])url.searchParams.delete(key);
+    const url=new URL(location.href);for(const key of ['view','space','folder','item','diagram','topic','cell','card','column','habit','shared','life_id','life_return','life_event','life_analysis'])url.searchParams.delete(key);
     const item=this.space.allItems().find(entry=>entry.id===id&&entry.kind==='life');
     this.space.home.reset();
     if(item) { url.searchParams.set('space',item.mindspace_id);url.searchParams.set('item',item.id);S.view='mindspaces'; }
@@ -87,6 +87,7 @@ class LifePage extends PageController {
   }
   apply(profile) {
     this.cache.set(profile.item_id,profile);
+    pageControllers.lifeAnalysis?.accept(profile);
     const entry=this.data.profiles.find(p=>p.item_id===profile.item_id);if(entry)Object.assign(entry,profile);
     if(profile.permission==='owner') {
       this.data.resources=this.data.resources.filter(r=>r.profile_id!==profile.item_id).concat(profile.resources.map(r=>({...r,profile_name:profile.name,event_title:profile.events.find(e=>e.id===r.event_id)?.title})));
@@ -113,7 +114,7 @@ class LifePage extends PageController {
     const profile=this.cache.get(id),error=this.failures.get(id);
     if(!profile)return `<section class="life-profile" data-life-profile="${id}"><div class="life-empty"><p role="${error?'alert':'status'}">${esc(error||t('life_loading'))}</p>${error?this.button('life-reload','life_retry',`data-id="${id}"`):''}</div></section>`;
     const state=this.state(id),mine=this.owned(profile);
-    return `<section class="life-profile" data-life-profile="${id}">${this.recipientPreview?`<div class="life-preview-banner">${esc(t('life_shared_preview'))}${this.button('life-recipient-preview','life_preview_end','','text-btn')}</div>`:''}<header class="life-header"><span class="life-avatar">${esc(profile.name.slice(0,1))}</span><div class="life-heading"><h1>${esc(profile.name)}</h1><span class="life-type-badge">${esc(this.categoryName(profile.category_key,profile.catalog))}</span>${profile.archived?`<small>${esc(t('life_archived'))}</small>`:''}</div><div class="life-header-actions">${mine?`${this.button('life-profile-settings','life_profile_settings',`data-id="${id}"`,'icon-btn life-settings-button')}${this.button('life-share','life_share')}${this.button('life-event','life_add_event','','btn primary')}`:`<span>${esc(t('life_shared_by',{name:profile.owner_name||''}))}</span>`}</div></header><nav class="life-tabs" aria-label="${esc(t('life'))}">${[['history','life_history'],['about','life_about'],['contents','life_build'],['notes','life_notes']].map(([tab,label])=>this.button('life-tab',label,`data-tab="${tab}" aria-current="${state.tab===tab?'page':'false'}"`,state.tab===tab?'is-current':'')).join('')}</nav>${state.tab==='history'?this.history(profile):state.tab==='about'?`<section class="life-about-card"><h2>${esc(t('life_about'))}</h2><p class="preserve-lines">${esc(profile.description||t('life_no_content'))}</p>${mine?this.button('life-profile-settings','edit',`data-id="${id}"`):''}</section>`:this.contentSection(profile,state.tab==='notes')}</section>`;
+    return `<section class="life-profile" data-life-profile="${id}">${pageControllers.lifeAnalysis?.returnLink(id)||''}${this.recipientPreview?`<div class="life-preview-banner">${esc(t('life_shared_preview'))}${this.button('life-recipient-preview','life_preview_end','','text-btn')}</div>`:''}<header class="life-header"><span class="life-avatar">${esc(profile.name.slice(0,1))}</span><div class="life-heading"><h1>${esc(profile.name)}</h1><span class="life-type-badge">${esc(this.categoryName(profile.category_key,profile.catalog))}</span>${profile.archived?`<small>${esc(t('life_archived'))}</small>`:''}</div><div class="life-header-actions">${this.button('la-open','la_analyze',`data-seed="${id}"`)}${mine?`${this.button('life-profile-settings','life_profile_settings',`data-id="${id}"`,'icon-btn life-settings-button')}${this.button('life-share','life_share')}${this.button('life-event','life_add_event','','btn primary')}`:`<span>${esc(t('life_shared_by',{name:profile.owner_name||''}))}</span>`}</div></header><nav class="life-tabs" aria-label="${esc(t('life'))}">${[['history','life_history'],['about','life_about'],['contents','life_build'],['notes','life_notes']].map(([tab,label])=>this.button('life-tab',label,`data-tab="${tab}" aria-current="${state.tab===tab?'page':'false'}"`,state.tab===tab?'is-current':'')).join('')}</nav>${state.tab==='history'?this.history(profile):state.tab==='about'?`<section class="life-about-card"><h2>${esc(t('life_about'))}</h2><p class="preserve-lines">${esc(profile.description||t('life_no_content'))}</p>${mine?this.button('life-profile-settings','edit',`data-id="${id}"`):''}</section>`:this.contentSection(profile,state.tab==='notes')}</section>`;
   }
   events(profile=this.current()) {
     const state=this.state(profile.item_id);
@@ -227,7 +228,7 @@ class LifePage extends PageController {
     const min=event?.scale_min??profile.scale_min,max=event?.scale_max??profile.scale_max;
     const resources=this.resources(profile).filter(resource=>resource.event_id===id&&id);
     const attachments=`<section class="life-event-attachments"><div><h3>${esc(t('life_event_contents'))}</h3><p>${esc(t('life_event_content_hint'))}</p></div><button type="button" class="btn secondary" data-life-submit data-life-event-content>${icon('plus')}${esc(t('life_add_content'))}</button>${resources.length?`<ul>${resources.map(resource=>`<li>${this.space.kindIcon(resource.kind)}<span>${esc(resource.name)}<small>${esc(this.space.kindLabel(resource.kind))}</small></span></li>`).join('')}</ul>`:''}<p class="field-help">${esc(t('life_save_before_content'))}</p></section>`;
-    const form=await this.form(event?'life_edit_event':'life_add_event',`<div class="life-event-fields">${field('title','life_title','text',event?.title||t('life_experience'),{required:true,maxlength:190})}<div class="form-grid">${field('occurred_on','life_date','date',event?.occurred_on||today(),{required:true})}${selectField('date_precision','life_precision',[['day',t('life_day')],['month',t('life_month')],['year',t('life_year')]],event?.date_precision||'day')}${selectField('kind','life_event_kind',['experience','reflection','achievement','plan'].map(kind=>[kind,t('life_'+kind)]),event?.kind||'experience')}</div>${textarea('description','life_what_happened',event?.description||'')}${attachments}<section class="life-rating-form"><h3>${esc(t('life_feelings'))}</h3><p>${esc(t('life_rating_hint'))} <strong>${min} … ${max}</strong></p><div data-life-ratings></div><div data-life-aspect-picker></div><p class="life-save-status" role="status"></p></section><label class="life-checkbox"><input type="checkbox" name="is_shared" ${event?.is_shared?'checked':''}>${esc(t('life_share_event'))}</label><p class="field-help">${esc(t('life_shared_hint'))}</p>${event?this.button('life-event-delete','life_event_delete',`data-id="${event.id}"`,'text-btn danger'):''}</div>`,async(values,form,submitter)=>{
+    const form=await this.form(event?'life_edit_event':'life_add_event',`<div class="life-event-fields">${field('title','life_title','text',event?.title||t('life_experience'),{required:true,maxlength:190})}<div class="form-grid">${field('occurred_on','life_date','date',event?.occurred_on||today(),{required:true})}${selectField('date_precision','life_precision',[['day',t('life_day')],['month',t('life_month')],['year',t('life_year')]],event?.date_precision||'day')}${selectField('kind','life_event_kind',['experience','reflection','achievement','plan'].map(kind=>[kind,t('life_'+kind)]),event?.kind||'experience')}</div>${textarea('description','life_what_happened',event?.description||'')}<section class="life-rating-form"><h3>${esc(t('life_feelings'))}</h3><p>${esc(t('life_rating_hint'))} <strong>${min} … ${max}</strong></p><div data-life-ratings></div><div data-life-aspect-picker></div><p class="life-save-status" role="status"></p></section><label class="life-checkbox"><input type="checkbox" name="is_shared" ${event?.is_shared?'checked':''}>${esc(t('life_share_event'))}</label><p class="field-help">${esc(t('life_shared_hint'))}</p>${attachments}${event?this.button('life-event-delete','life_event_delete',`data-id="${event.id}"`,'text-btn danger'):''}</div>`,async(values,form,submitter)=>{
       commitPendingRating();
       await save(values,form);
       closeModal();
@@ -245,13 +246,29 @@ class LifePage extends PageController {
       host.querySelector('.life-save-status').textContent=t('ms_saved');
       this.paint();
     };
-    let path=[];
-    const nodes=profile.catalog.aspects.filter(node=>LifeData.active(profile.catalog.aspects,node));
+    let path=[],kind=event?.kind||'experience',zoomed=false;
+    const ratingsByKind=new Map([[kind,draft.ratings]]);
+    let nodes=[];
+    const refreshNodes=()=>{nodes=LifeData.aspectsForKind(profile.catalog.aspects,kind).filter(node=>LifeData.active(profile.catalog.aspects,node));};
+    refreshNodes();
     const ratingsHost=form.querySelector('[data-life-ratings]'),picker=form.querySelector('[data-life-aspect-picker]');
     const drawRatings=()=>{ratingsHost.innerHTML=draft.ratings.map((rating,index)=>`<div class="life-chosen-rating"><span>${esc(rating.path.map(node=>this.label(node)).join(' › '))}</span><strong>${rating.value}</strong><button type="button" data-remove-rating="${index}" aria-label="${esc(t('life_remove_rating'))}">${icon('close')}</button></div>`).join('');};
+    const options=children=>`<div class="life-aspect-options">${children.map(node=>`<button type="button" data-picker-node="${esc(node.id)}" style="--aspect-color:${esc(node.color||'#8e78b8')}">${esc(this.label(node))}</button>`).join('')}</div>`;
     const drawPicker=()=>{
       const parent=path.at(-1)?.id||null,children=nodes.filter(node=>node.parent_id===parent);
-      picker.innerHTML=`<p><strong>${esc(t('life_choose_aspect'))}</strong></p><nav>${path.length?`<button type="button" data-picker-back>${icon('chevron','flip')}${esc(t('back'))}</button>`:''}${path.map(node=>esc(this.label(node))).join(' › ')}</nav>${children.length?`<div class="life-aspect-options">${children.map(node=>`<button type="button" data-picker-node="${esc(node.id)}" style="--aspect-color:${esc(node.color)}">${esc(this.label(node))}${nodes.some(child=>child.parent_id===node.id)?' ›':''}</button>`).join('')}</div>`:parent?`<div class="life-value-picker"><label>${esc(t('life_intensity'))}<input type="number" data-picker-number min="${min}" max="${max}" step="1" required value="${Math.min(max,Math.max(min,0))}"></label><input type="range" data-picker-range min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}" aria-label="${esc(t('life_intensity'))}"><button type="button" class="btn secondary" data-picker-add>${esc(t('life_select_rating'))}</button></div><p class="field-help">${esc(t('life_pending_rating_hint'))}</p>`:`<p>${esc(t('life_no_ratings'))}</p>`}`;
+      const listOpen=picker.querySelector('[data-wheel-choices]')?.open;
+      const selection=path.map(node=>`<button type="button" data-picker-node="${esc(node.id)}">${esc(this.label(node))}</button>`).join('<span aria-hidden="true">›</span>');
+      const wheel=kind==='experience'&&nodes.length;
+      picker.innerHTML=`<div class="life-picker-heading"><strong>${esc(t('life_choose_aspect'))}</strong><button type="button" class="text-btn" data-picker-manage>${esc(t('life_edit_graph'))}</button></div>
+        ${nodes.length?`<p class="field-help">${esc(t(wheel?'life_wheel_hint':'life_graph_select_hint'))}</p><nav class="life-picker-trail" aria-label="${esc(t('life_selection'))}">${path.length?`<button type="button" data-picker-back>${esc(t('back'))}</button>${selection}<button type="button" data-picker-reset>${esc(t('life_clear_selection'))}</button>`:`<span>${esc(t('life_wheel_start'))}</span>`}</nav>`:''}
+        ${wheel?`<div class="life-wheel-toolbar"><button type="button" class="text-btn" data-picker-zoom aria-pressed="${zoomed}">${esc(t(zoomed?'life_wheel_fit':'life_wheel_zoom'))}</button></div><div class="life-wheel-scroll${zoomed?' is-zoomed':''}">${LifeEmotionWheel.render(nodes,path)}</div>${children.length&&path.length<3?`<details data-wheel-choices ${listOpen?'open':''}><summary>${esc(t('life_wheel_list'))}</summary>${options(children)}</details>`:''}`:''}
+        ${!nodes.length?`<div class="life-graph-empty"><p>${esc(t('life_graph_unconfigured',{kind:t('life_'+kind)}))}</p><button type="button" class="btn secondary" data-picker-manage>${icon('plus')}${esc(t('life_new_aspect'))}</button></div>`:children.length?(!wheel||path.length>=3?options(children):''):parent?`<div class="life-value-picker"><label>${esc(t('life_intensity'))}<input type="number" data-picker-number min="${min}" max="${max}" step="1" required value="${Math.min(max,Math.max(min,0))}"></label><input type="range" data-picker-range min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}" aria-label="${esc(t('life_intensity'))}"><button type="button" class="btn secondary" data-picker-add>${esc(t('life_select_rating'))}</button></div><p class="field-help">${esc(t('life_pending_rating_hint'))}</p>`:''}`;
+    };
+    const selectNode=(id,keyboard=false)=>{
+      if(form.dataset.busy==='true'||!LifeEmotionWheel.enabled(nodes,path,id)||path.at(-1)?.id===id)return;
+      path=LifeData.path(nodes,id);drawPicker();
+      form.querySelector('.life-save-status').textContent=t('ms_unsaved');
+      if(keyboard)[...picker.querySelectorAll('[data-picker-node]')].find(button=>button.dataset.pickerNode===id)?.focus({preventScroll:true});
     };
     // Both Save and Add content include the selected leaf, even without Add this rating.
     const commitPendingRating=()=>{
@@ -265,10 +282,34 @@ class LifePage extends PageController {
       path=[];drawRatings();drawPicker();
     };
     picker.addEventListener('input',event=>{if(event.target.matches('[data-picker-range]'))picker.querySelector('[data-picker-number]').value=event.target.value;if(event.target.matches('[data-picker-number]')&&event.target.validity.valid)picker.querySelector('[data-picker-range]').value=event.target.value;});
+    picker.addEventListener('keydown',event=>{
+      const sector=event.target.closest('.life-wheel-sector');
+      if(sector&&['Enter',' '].includes(event.key)){event.preventDefault();selectNode(sector.dataset.pickerNode,true);}
+    });
+    form.addEventListener('change',event=>{
+      if(event.target.name!=='kind')return;
+      if(path.length&&picker.querySelector('[data-picker-number]')?.validity.valid)commitPendingRating();
+      ratingsByKind.set(kind,draft.ratings);
+      kind=event.target.value;draft.ratings=ratingsByKind.get(kind)||[];path=[];
+      refreshNodes();drawRatings();drawPicker();
+      form.querySelector('.life-save-status').textContent=t('ms_unsaved');
+    });
     form.addEventListener('click',async event=>{
-      const button=event.target.closest('[data-picker-node],[data-picker-back],[data-picker-add],[data-remove-rating]');if(!button)return;
-      if(button.hasAttribute('data-picker-node')){path.push(nodes.find(node=>node.id===button.dataset.pickerNode));drawPicker();}
-      else if(button.hasAttribute('data-picker-back')){path.pop();drawPicker();}
+      const button=event.target.closest('[data-picker-node],[data-picker-back],[data-picker-reset],[data-picker-zoom],[data-picker-manage],[data-picker-add],[data-remove-rating]');if(!button||form.dataset.busy==='true')return;
+      if(button.hasAttribute('data-picker-manage')){
+        return this.eventGraphEditor(kind,catalog=>{
+          profile.catalog=catalog;refreshNodes();
+          path=path.filter(node=>nodes.some(entry=>entry.id===node.id));
+          if(path.length)path=LifeData.path(nodes,path.at(-1).id);
+          drawPicker();
+        });
+      }
+      if(button.hasAttribute('data-picker-zoom')){
+        zoomed=!zoomed;picker.querySelector('.life-wheel-scroll').classList.toggle('is-zoomed',zoomed);
+        button.setAttribute('aria-pressed',String(zoomed));button.textContent=t(zoomed?'life_wheel_fit':'life_wheel_zoom');return;
+      }
+      if(button.hasAttribute('data-picker-node'))selectNode(button.dataset.pickerNode,event.detail===0);
+      else if(button.hasAttribute('data-picker-back')||button.hasAttribute('data-picker-reset')){path=button.hasAttribute('data-picker-reset')?[]:path.slice(0,-1);drawPicker();}
       else {
         if(form.dataset.busy==='true')return;
         if(button.hasAttribute('data-remove-rating'))draft.ratings.splice(Number(button.dataset.removeRating),1);
@@ -328,15 +369,50 @@ class LifePage extends PageController {
     const profiles=this.data.profiles.filter(p=>p.permission==='owner');
     return `<section class="card life-settings"><h2>${esc(t('life_settings'))}</h2><p>${esc(t('life_scale_hint'))}</p><div class="life-settings-controls"><label>${esc(t('life_select_profile'))}<select data-life-settings-profile><option value="">${esc(t('life_select_profile'))}</option>${profiles.map(profile=>`<option value="${profile.item_id}">${esc(profile.name)}</option>`).join('')}</select></label>${this.button('life-catalog','life_manage_catalog')}</div><p>${esc(t('life_catalog_hint'))}</p></section>`;
   }
-  catalogForm() {
-    const catalog=this.data.catalog;
-    const tree=(parent,depth=0)=>catalog.aspects.filter(node=>node.parent_id===parent).map(node=>`<details class="life-catalog-node ${node.archived?'is-archived':''}"><summary><span style="color:${esc(node.color)}">${esc(this.label(node))}</span>${node.archived?`<small>${esc(t('life_archived'))}</small>`:''}${this.button('life-aspect','edit',`data-node="${esc(node.id)}"`,'text-btn')}${depth<7?this.button('life-aspect','life_new_child',`data-parent="${esc(node.id)}"`,'text-btn'):''}</summary><div>${tree(node.id,depth+1)}</div></details>`).join('');
-    openModal('life_manage_catalog',`<p>${esc(t('life_catalog_hint'))}</p><div class="life-section-heading"><h3>${esc(t('life_feelings'))}</h3>${this.button('life-aspect','life_new_aspect','','btn primary')}</div><div class="life-catalog-tree">${tree(null)}</div><div class="life-section-heading"><h3>${esc(t('life_types'))}</h3>${this.button('life-type','life_new_type')}</div>${catalog.types.map(type=>`<div class="life-catalog-type"><span>${esc(this.label(type))}${type.archived?' · '+esc(t('life_archived')):''}</span>${this.button('life-type','edit',`data-node="${esc(type.id)}"`,'text-btn')}</div>`).join('')}`,true);
+  acceptCatalog(catalog) {
+    this.data.catalog=catalog;
+    for(const profile of this.cache.values())if(profile.permission==='owner')profile.catalog=catalog;
   }
-  async catalogEntry(entity,id=null,parent=null) {
+  eventGraphEditor(kind,onChange) {
+    suspendModal();
+    openModal('life_edit_graph',`<div class="life-graph-manager"></div><div class="form-footer"><button type="button" class="btn primary" data-action="close-modal">${esc(t('life_done'))}</button></div>`,true);
+    const host=document.querySelector('.life-graph-manager');
+    const draw=()=>{
+      const nodes=LifeData.aspectsForKind(this.data.catalog.aspects,kind);
+      const tree=(parent,depth=0)=>nodes.filter(node=>node.parent_id===parent).map(node=>`<details class="life-catalog-node ${node.archived?'is-archived':''}"><summary><span>${esc(this.label(node))}${node.archived?' · '+esc(t('life_archived')):''}</span>${!node.archived?`<button type="button" class="text-btn" data-graph-edit="${esc(node.id)}">${esc(t('edit'))}</button>${depth<7?`<button type="button" class="text-btn" data-graph-add="${esc(node.id)}">${esc(t('life_new_child'))}</button>`:''}`:''}<button type="button" class="text-btn ${node.archived?'':'danger'}" data-graph-remove="${esc(node.id)}">${esc(t(node.archived?'life_restore':'life_graph_remove'))}</button></summary>${!node.archived?`<div>${tree(node.id,depth+1)}</div>`:''}</details>`).join('');
+      host.innerHTML=`<h3>${esc(t('life_'+kind))}</h3><p class="field-help">${esc(t('life_graph_edit_hint'))}</p><button type="button" class="btn secondary" data-graph-add="">${icon('plus')}${esc(t('life_new_aspect'))}</button>${nodes.length?tree(null):`<p class="life-graph-empty">${esc(t('life_graph_unconfigured',{kind:t('life_'+kind)}))}</p>`}<p class="form-error" role="alert"></p>`;
+    };
+    const changed=catalog=>{this.acceptCatalog(catalog);onChange(catalog);draw();};
+    host.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-graph-edit],[data-graph-add],[data-graph-remove]');if(!button)return;
+      event.preventDefault();
+      if(button.hasAttribute('data-graph-remove')){
+        const node=this.data.catalog.aspects.find(node=>node.id===button.dataset.graphRemove);
+        button.disabled=true;
+        try{changed(await api('saveLifeCatalog',{entity:'aspects',version:this.data.catalog.version,entry:{...node,event_kind:kind,archived:!node.archived}}));}
+        catch(error){host.querySelector('.form-error').textContent=error.message;button.disabled=false;}
+      }else{
+        suspendModal();
+        await this.catalogEntry('aspects',button.dataset.graphEdit||null,button.dataset.graphAdd||null,{kind,onSave:catalog=>{closeModal();changed(catalog);}});
+      }
+    });
+    draw();
+  }
+  catalogForm(kind='experience') {
+    const catalog=this.data.catalog,nodes=LifeData.aspectsForKind(catalog.aspects,kind);
+    const tree=(parent,depth=0)=>nodes.filter(node=>node.parent_id===parent).map(node=>`<details class="life-catalog-node ${node.archived?'is-archived':''}"><summary><span style="color:${esc(node.color)}">${esc(this.label(node))}</span>${node.archived?`<small>${esc(t('life_archived'))}</small>`:''}${this.button('life-aspect','edit',`data-node="${esc(node.id)}" data-kind="${kind}"`,'text-btn')}${depth<7?this.button('life-aspect','life_new_child',`data-parent="${esc(node.id)}" data-kind="${kind}"`,'text-btn'):''}</summary><div>${tree(node.id,depth+1)}</div></details>`).join('');
+    openModal('life_manage_catalog',`<p>${esc(t('life_catalog_hint'))}</p>${selectField('graph_kind','life_event_kind',['experience','reflection','achievement','plan'].map(value=>[value,t('life_'+value)]),kind)}<div class="life-section-heading"><h3>${esc(t('life_feelings'))}</h3>${this.button('life-aspect','life_new_aspect',`data-kind="${kind}"`,'btn primary')}</div><div class="life-catalog-tree">${tree(null)}</div><div class="life-section-heading"><h3>${esc(t('life_types'))}</h3>${this.button('life-type','life_new_type')}</div>${catalog.types.map(type=>`<div class="life-catalog-type"><span>${esc(this.label(type))}${type.archived?' · '+esc(t('life_archived')):''}</span>${this.button('life-type','edit',`data-node="${esc(type.id)}"`,'text-btn')}</div>`).join('')}`,true);
+    document.querySelector('[name="graph_kind"]').addEventListener('change',event=>this.catalogForm(event.target.value));
+  }
+  async catalogEntry(entity,id=null,parent=null,options={}) {
     const catalog=this.data.catalog,node=catalog[entity].find(node=>node.id===id),key=id||crypto.randomUUID();
+    const kind=options.kind||node?.event_kind||catalog.aspects.find(n=>n.id===parent)?.event_kind||'experience';
     const excluded=entity==='aspects'&&id?LifeData.descendants(catalog.aspects,id):new Set();
-    await this.form(entity==='aspects'?(node?'life_edit_aspect':'life_new_aspect'):(node?'life_edit_type':'life_new_type'),`${field('name',entity==='aspects'?'life_aspect_name':'life_type_name','text',node?this.label(node):'',{required:true,maxlength:80})}${entity==='aspects'?`${selectField('parent_id','life_parent',[['',t('life_root')],...catalog.aspects.filter(n=>!excluded.has(n.id)&&LifeData.active(catalog.aspects,n)).map(n=>[n.id,LifeData.path(catalog.aspects,n.id).map(n=>this.label(n)).join(' › ')])],node?.parent_id||parent||'')}${field('color','color','color',node?.color||catalog.aspects.find(n=>n.id===parent)?.color||'#8e78b8')}`:''}<label class="life-checkbox"><input type="checkbox" name="archived" ${node?.archived?'checked':''}>${esc(t('life_archived'))}</label>`,async values=>{this.data.catalog=await api('saveLifeCatalog',{entity,version:catalog.version,entry:{id:key,name:values.get('name'),parent_id:values.get('parent_id')||null,color:values.get('color')||'#8e78b8',archived:values.has('archived')}});this.cache.clear();this.catalogForm();render();});
+    await this.form(entity==='aspects'?(node?'life_edit_aspect':'life_new_aspect'):(node?'life_edit_type':'life_new_type'),`${field('name',entity==='aspects'?'life_aspect_name':'life_type_name','text',node?this.label(node):'',{required:true,maxlength:80})}${entity==='aspects'?`<p class="field-help">${esc(t('life_event_kind'))}: ${esc(t('life_'+kind))}</p>${selectField('parent_id','life_parent',[['',t('life_root')],...LifeData.aspectsForKind(catalog.aspects,kind).filter(n=>!excluded.has(n.id)&&LifeData.active(catalog.aspects,n)).map(n=>[n.id,LifeData.path(catalog.aspects,n.id).map(n=>this.label(n)).join(' › ')])],node?.parent_id||parent||'')}${field('color','color','color',node?.color||catalog.aspects.find(n=>n.id===parent)?.color||'#8e78b8')}`:''}<label class="life-checkbox"><input type="checkbox" name="archived" ${node?.archived?'checked':''}>${esc(t(entity==='aspects'?'life_graph_remove':'life_archived'))}</label>`,async values=>{
+      const updated=await api('saveLifeCatalog',{entity,version:catalog.version,entry:{id:key,name:node&&values.get('name')===this.label(node)?node.name:values.get('name'),parent_id:values.get('parent_id')||null,color:values.get('color')||'#8e78b8',event_kind:kind,archived:values.has('archived')}});
+      this.acceptCatalog(updated);
+      if(options.onSave)options.onSave(updated);else{this.catalogForm(kind);render();}
+    });
   }
   async shareForm() {
     const profile=await this.fetchProfile(this.currentId(),true);if(!this.owned(profile))return;
@@ -369,7 +445,7 @@ class LifePage extends PageController {
     if(action==='life-preview')return this.preview(id);
     if(action==='life-resource-options')return this.resourceOptions(id);
     if(action==='life-catalog')return this.catalogForm();
-    if(action==='life-aspect')return this.catalogEntry('aspects',el.dataset.node,el.dataset.parent);
+    if(action==='life-aspect')return this.catalogEntry('aspects',el.dataset.node,el.dataset.parent,{kind:el.dataset.kind});
     if(action==='life-type')return this.catalogEntry('types',el.dataset.node);
     if(action==='life-share')return this.shareForm();
     if(action==='life-recipient-preview'){closeModal();this.recipientPreview=!this.recipientPreview;this.paint();return;}

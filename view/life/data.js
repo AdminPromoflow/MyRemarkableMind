@@ -41,5 +41,6 @@ class LifeData {
     return ids;
   }
   static active(nodes,node) { return this.path(nodes,node.id).every(parent=>!parent.archived); }
+  static aspectsForKind(nodes, kind = 'experience') { return nodes.filter(node => (node.event_kind || 'experience') === kind); }
   static number(value) { return Number.isInteger(value) ? String(value) : value.toFixed(1); }
 }
