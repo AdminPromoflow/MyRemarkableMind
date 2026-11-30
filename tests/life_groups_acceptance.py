@@ -75,6 +75,28 @@ def run(owner, other, guest, check):
     call('saveLifeProfile', {'id': group['id'], 'version': p['version'], 'members': members}, expected=409)
     check(True, 'Removing or renaming members preserves old event snapshots, scales and profiles; stale edits fail')
 
+    catalog = owner.data()['life']['catalog']
+    reflection = {'id': key(), 'name': 'Aprendizaje de cada integrante', 'name_en': 'Member learning',
+                  'parent_id': None, 'color': '#8877aa', 'archived': False, 'event_kind': 'reflection'}
+    catalog = call('saveLifeCatalog', {'entity': 'aspects', 'version': catalog['version'], 'entry': reflection})
+    mixed_entries = [dict(entries[1], kind='experience'), dict(entries[2], kind='reflection',
+        ratings=[{'aspect_id': reflection['id'], 'value': 4}]),
+        dict(entries[3], kind='plan', ratings=[], description='Plan personal')]
+    mixed_payload = {**event_payload, 'client_key': key(), 'ratings': [], 'participants': mixed_entries}
+    mixed = call('saveLifeEvent', mixed_payload)
+    mixed_event = next(e for e in mixed['events'] if e['id'] == mixed['saved_event_id'])
+    assert [m['kind'] for m in mixed_event['participants']] == ['experience', 'reflection', 'plan']
+    assert mixed_event['participants'][1]['ratings'][0]['value'] == 4
+    for invalid in ['unknown', 'experience']:
+        bad_entries = [dict(mixed_entries[1], kind=invalid)]
+        call('saveLifeEvent', {**mixed_payload, 'client_key': key(), 'participants': bad_entries}, expected=422)
+    catalog = call('saveLifeCatalog', {'entity': 'aspects', 'version': catalog['version'],
+        'entry': dict(reflection, archived=True)})
+    mixed = call('saveLifeEvent', {**mixed_payload, 'id': mixed_event['id'], 'version': mixed_event['version'], 'kind': 'plan'})
+    edited = next(e for e in mixed['events'] if e['id'] == mixed_event['id'])
+    assert edited['participants'][1]['ratings'][0]['path'] == mixed_event['participants'][1]['ratings'][0]['path']
+    check(True, 'Member event types and charts persist independently, reject wrong catalogs and preserve historical ratings')
+
     shared_payload = {**event_payload, 'client_key': key(), 'title': 'Solo esta experiencia', 'is_shared': True,
         'participants': [entries[1]], 'ratings': []}
     shared_result = call('saveLifeEvent', shared_payload)

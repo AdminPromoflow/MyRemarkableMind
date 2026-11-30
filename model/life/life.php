@@ -268,9 +268,11 @@ final class LifeModel extends BaseModel
                 if (isset($seen[$memberId]) || (!isset($members[$memberId]) && !isset($oldEntries[$memberId]))) fail('error_validation');
                 $seen[$memberId]=true;
                 $snapshot=$oldEntries[$memberId] ?? $members[$memberId];
-                $ratings=$this->cleanRatings($entry['ratings'] ?? [],$old && $old['kind']===$kind ? ($oldEntries[$memberId]['ratings'] ?? []) : [],$kind,$min,$max);
+                $memberKind=Validate::choice($entry['kind'] ?? $kind,['experience','reflection','achievement','plan']);
+                $previousKind=$oldEntries[$memberId]['kind'] ?? ($old['kind'] ?? null);
+                $ratings=$this->cleanRatings($entry['ratings'] ?? [],$previousKind===$memberKind ? ($oldEntries[$memberId]['ratings'] ?? []) : [],$memberKind,$min,$max);
                 $description=Validate::text($entry,'description',10000,false);
-                if ($ratings || $description!=='') $participants[]=['member_id'=>$memberId,'name'=>$snapshot['name'],'category_key'=>$snapshot['category_key'],'description'=>$description,'ratings'=>$ratings];
+                if ($ratings || $description!=='') $participants[]=['member_id'=>$memberId,'name'=>$snapshot['name'],'category_key'=>$snapshot['category_key'],'kind'=>$memberKind,'description'=>$description,'ratings'=>$ratings];
             }
         } elseif (!empty($data['participants'])) fail('error_validation');
         $values=[Validate::text($data,'title',190),$date,$precision,$kind,Validate::text($data,'description',20000,false),$min,$max,json_encode($clean,JSON_THROW_ON_ERROR),self::flag($data['is_shared'] ?? false)];

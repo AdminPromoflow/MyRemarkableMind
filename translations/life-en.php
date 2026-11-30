@@ -16,7 +16,7 @@ return [
  'life_group_members_required'=>'Add at least one member to the group (up to 100).',
  'life_group_story_hint'=>'A shared context for your observations. Each member keeps their own notes and ratings in the group’s events.',
  'life_group_observations'=>'What happened with each member',
- 'life_group_observation_hint'=>'Choose a member, write what happened and record their feelings or aspects. Then switch to another member. All entries are saved together with this event.',
+ 'life_group_observation_hint'=>'Each member has their own section: choose the event type, describe what happened and record feelings in their chart. All sections are saved together.',
  'life_group_record_for'=>'Record for',
  'life_group_general'=>'The group in general',
  'life_group_member_notes'=>'What happened with this member?',

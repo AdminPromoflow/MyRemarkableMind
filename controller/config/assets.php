@@ -66,6 +66,7 @@ return [
         'view/goals/goals.js',
         'view/life/data.js',
         'view/life/emotion-wheel.js',
+        'view/life/rating-picker.js',
         'view/life/groups.js',
         'view/life/life.js',
         'view/life/preview.js',

@@ -102,6 +102,17 @@
 .life-group-member-chip small { color: var(--muted); font-size: 13px; }
 .life-group-observations { padding-top: 12px; margin-bottom: 20px; border-top: 1px solid var(--line); }
 .life-group-observations > .field { margin-top: 18px; }
+.life-group-editors { display: grid; gap: 24px; margin: 20px 0; }
+.life-group-editor { min-width: 0; padding: 24px; border: 1px solid var(--lavender); border-radius: 18px; background: var(--surface); }
+.life-group-editor > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 10px 0; margin-bottom: 24px; background: var(--surface); }
+.life-group-editor > header h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.life-group-editor > header small { color: var(--muted); }
+.life-member-number { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; background: var(--lavender-wash); color: var(--purple-dark); font-weight: 700; }
+.life-group-editor .life-rating-form { margin-bottom: 0; }
+.life-group-general { margin: 20px 0; }
+.life-group-general > summary { cursor: pointer; padding: 12px 0; color: var(--muted); }
+.life-group-event-modal .life-save-status { position: sticky; bottom: 0; padding: 8px 0; margin: 0; background: var(--surface); }
+.life-group-event-modal .life-save-status:empty { display: none; }
 .life-group-observation { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; background: var(--surface); }
 .life-group-observation > header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .life-group-observation > header strong { flex: 1; }
@@ -285,6 +296,7 @@ dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow:
   .life-diary-layout, .life-panorama { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
+  .life-group-editor { padding: 16px 10px; }
   .life-group-member-row { grid-template-columns: minmax(0,1fr) auto; }
   .life-group-member-row > .field, .life-group-member-row > .field:first-child, .life-group-member-row .field:has([data-member-existing]):not([hidden]) { grid-column: 1; }
   .life-group-member-row > .icon-btn { grid-column: 2; grid-row: 1 / 4; }

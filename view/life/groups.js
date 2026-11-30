@@ -43,20 +43,22 @@ class LifeGroupDraft {
     this.members=new Map((profile.members||[]).map(member=>[member.item_id,{member_id:member.item_id,...member}]));
     this.values=new Map();this.notes=new Map();
     const kind=event.kind||'experience';
+    this.kinds=new Map([[0,kind],...[...this.members.keys()].map(id=>[id,kind])]);
     this.set(kind,0,structuredClone(event.ratings||[]));
     for(const member of event.participants||[]) {
       this.members.set(member.member_id,{...this.members.get(member.member_id),...member});
-      this.set(kind,member.member_id,structuredClone(member.ratings||[]));this.notes.set(member.member_id,member.description||'');
+      this.kinds.set(member.member_id,member.kind||kind);
+      this.set(member.kind||kind,member.member_id,structuredClone(member.ratings||[]));this.notes.set(member.member_id,member.description||'');
     }
   }
   key(kind,id) { return `${kind}:${id}`; }
   get(kind,id) { return this.values.get(this.key(kind,id))||[]; }
   set(kind,id,ratings) { this.values.set(this.key(kind,id),ratings); }
-  participants(kind) {
-    return [...this.members.values()].map(member=>({...member,description:this.notes.get(member.member_id)||'',ratings:this.get(kind,member.member_id)})).filter(member=>member.description.trim()||member.ratings.length);
+  participants() {
+    return [...this.members.values()].map(member=>({...member,kind:this.kinds.get(member.member_id),description:this.notes.get(member.member_id)||'',ratings:this.get(this.kinds.get(member.member_id),member.member_id)})).filter(member=>member.description.trim()||member.ratings.length);
   }
-  payload(kind) {
+  payload() {
     const compact=ratings=>ratings.map(({aspect_id,value})=>({aspect_id,value}));
-    return {ratings:compact(this.get(kind,0)),participants:this.participants(kind).map(member=>({member_id:member.member_id,description:member.description,ratings:compact(member.ratings)}))};
+    return {ratings:compact(this.get(this.kinds.get(0),0)),participants:this.participants().map(member=>({member_id:member.member_id,kind:member.kind,description:member.description,ratings:compact(member.ratings)}))};
   }
 }

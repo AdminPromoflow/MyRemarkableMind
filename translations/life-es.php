@@ -16,7 +16,7 @@ return [
  'life_group_members_required'=>'Añade al menos un integrante al grupo (hasta 100).',
  'life_group_story_hint'=>'Un contexto común para tus observaciones. Cada integrante conserva sus propias notas y valoraciones en los eventos del grupo.',
  'life_group_observations'=>'Lo que pasó con cada integrante',
- 'life_group_observation_hint'=>'Elige un integrante, escribe qué pasó y registra sus sentimientos o aspectos. Después cambia a otro integrante. Todo se guarda junto con este evento.',
+ 'life_group_observation_hint'=>'Cada integrante tiene su propia sección: elige el tipo de evento, escribe qué pasó y registra los sentimientos en su gráfica. Todas las secciones se guardan juntas.',
  'life_group_record_for'=>'Registrar para',
  'life_group_general'=>'El grupo en general',
  'life_group_member_notes'=>'¿Qué pasó con este integrante?',

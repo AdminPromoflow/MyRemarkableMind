@@ -18,7 +18,10 @@ test('Each member keeps their own rating for the same feeling, including zero an
   const payload=JSON.parse(JSON.stringify(draft.payload('experience')));
   assert.deepEqual(payload.ratings,[]);
   assert.deepEqual(payload.participants.map(p=>[p.member_id,p.description,p.ratings[0].value]),[[1,'Una conversación',0],[2,'Una reunión',-4]]);
-  assert.equal(draft.payload('reflection').participants[0].ratings.length,0);
+  draft.kinds.set(1,'reflection');
+  assert.equal(draft.payload().participants[0].ratings.length,0);
+  assert.equal(draft.payload().participants[1].ratings[0].value,-4);
+  draft.kinds.set(1,'experience');
   assert.equal(draft.payload('experience').participants[1].ratings[0].value,-4);
 });
 
@@ -57,4 +60,18 @@ test('Selecting a member in the group chart opens that member’s observations i
   page.current=()=>({profile_kind:'group'});page.state=()=>state;page.paint=()=>paints++;
   await page.handleAction('life-drill',{dataset:{node:'member-2',child:'false'}},0);
   assert.equal(state.groupMember,'2');assert.equal(state.path.length,0);assert.equal(paints,1);
+});
+
+test('Event type filters use each member’s own type and retain legacy event types',()=>{
+  const page=Object.create(context.Page.prototype),state={groupMember:'all',kind:'reflection'};
+  page.state=()=>state;
+  const group={item_id:10,profile_kind:'group',events:[{id:1,kind:'experience',description:'',ratings:[],participants:[
+    {member_id:1,name:'Ana',kind:'reflection',description:'Reflexión',ratings:[]},
+    {member_id:2,name:'Trabajo',description:'Experiencia anterior',ratings:[rating(3)]}
+  ]}]};
+  assert.equal(page.events(group)[0].participants.length,1);
+  assert.equal(page.events(group)[0].participants[0].member_id,1);
+  state.groupMember='2';assert.equal(page.events(group).length,0);
+  state.kind='experience';assert.equal(page.events(group)[0].ratings[0].value,3);
+  assert.equal(group.events[0].participants.length,2,'Filtering never changes the saved event');
 });
