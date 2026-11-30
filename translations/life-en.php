@@ -10,6 +10,7 @@ return [
  'life_clear_selection'=>'Clear selection',
  'life_edit_graph'=>'Edit chart',
  'life_graph_select_hint'=>'Choose an aspect and then its subcategories.',
+ 'life_graph_start'=>'Choose an aspect to begin.',
  'life_graph_unconfigured'=>'The {kind} chart is empty. Add your first aspect to begin.',
  'life_graph_edit_hint'=>'Changes apply to your charts for this event type. Add categories and subcategories, edit their names and colors, or remove them. Earlier ratings keep their history; removed branches can be restored.',
  'life_graph_remove'=>'Remove from chart',

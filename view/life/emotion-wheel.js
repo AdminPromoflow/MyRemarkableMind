@@ -18,7 +18,7 @@ class LifeEmotionWheel {
       const root = LifeData.path(nodes, node.id)[0];
       return ['emotion-happy', 'emotion-surprise'].includes(root.id) ? result.reverse() : result;
     };
-    const weight = (node, depth) => depth === 2 ? 1 : Math.max(1, children(node).reduce((sum, child) => sum + weight(child, depth + 1), 0));
+    const weight = (node, depth) => depth === 2 ? 1 : Math.max(depth === 0 ? 8 : 1, children(node).reduce((sum, child) => sum + weight(child, depth + 1), 0));
     const total = roots.reduce((sum, root) => sum + weight(root, 0), 0);
     const sectors = [];
     const walk = (siblings, start, span, depth) => {
@@ -57,10 +57,12 @@ class LifeEmotionWheel {
       const rotation = angle + (normalized > 90 && normalized <= 270 ? 180 : 0);
       const [x, y] = this.point(depth ? (radii[depth] + radii[depth + 1]) / 2 : 92, angle);
       const label = LifeData.label(node), fontSize = depth === 0 ? 21 : 17;
-      const available = depth === 0 ? 130 : radii[depth + 1] - radii[depth] - 22;
+      const available = depth === 0 ? 100 : radii[depth + 1] - radii[depth] - 22;
       const fit = label.length * fontSize * .56 > available ? ` textLength="${available}" lengthAdjust="spacingAndGlyphs"` : '';
       const color = /^#[\da-f]{6}$/i.test(node.color || '') ? node.color : '#8e78b8';
-      return `<g class="life-wheel-sector${selected ? ' is-selected' : ''}" style="--aspect-color:${color}" data-picker-node="${esc(node.id)}" data-wheel-level="${depth + 1}" role="button" tabindex="${enabled ? 0 : -1}" aria-disabled="${!enabled}" aria-pressed="${selected}" aria-label="${esc(LifeData.path(nodes, node.id).map(entry => LifeData.label(entry)).join(' › '))}"><title>${esc(label)}</title><path d="${this.arc(radii[depth], radii[depth + 1], start, end)}"/><text x="${x}" y="${y}" transform="rotate(${rotation} ${x} ${y})" font-size="${fontSize}"${fit} aria-hidden="true">${esc(label)}</text></g>`;
+      const emptyRings = depth < 2 && !nodes.some(child => child.parent_id === node.id)
+        ? `<path class="life-wheel-unassigned" style="--aspect-color:${color}" d="${this.arc(radii[depth + 1], radii[3], start, end)}" aria-hidden="true"/>` : '';
+      return `${emptyRings}<g class="life-wheel-sector${selected ? ' is-selected' : ''}" style="--aspect-color:${color}" data-picker-node="${esc(node.id)}" data-wheel-level="${depth + 1}" role="button" tabindex="${enabled ? 0 : -1}" aria-disabled="${!enabled}" aria-pressed="${selected}" aria-label="${esc(LifeData.path(nodes, node.id).map(entry => LifeData.label(entry)).join(' › '))}"><title>${esc(label)}</title><path d="${this.arc(radii[depth], radii[depth + 1], start, end)}"/><text x="${x}" y="${y}" transform="rotate(${rotation} ${x} ${y})" font-size="${fontSize}"${fit} aria-hidden="true">${esc(label)}</text></g>`;
     }).join('')}</svg>`;
   }
 }

@@ -10,6 +10,7 @@ return [
  'life_clear_selection'=>'Limpiar selección',
  'life_edit_graph'=>'Editar gráfica',
  'life_graph_select_hint'=>'Elige un aspecto y después sus subcategorías.',
+ 'life_graph_start'=>'Elige un aspecto para comenzar.',
  'life_graph_unconfigured'=>'La gráfica de {kind} está vacía. Añade tu primer aspecto para comenzar.',
  'life_graph_edit_hint'=>'Los cambios se aplican a tus gráficas de este tipo de evento. Añade categorías y subcategorías, edita sus nombres y colores o elimínalas. Las valoraciones anteriores conservan su historia; puedes restaurar las ramas eliminadas.',
  'life_graph_remove'=>'Eliminar de la gráfica',

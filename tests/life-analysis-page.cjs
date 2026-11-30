@@ -7,6 +7,7 @@ const vm = require('node:vm');
 function fixture({autoMount = false} = {}) {
   const requests = [], listeners = {}, windowListeners = {}, intervals = [];
   const modal = {open: false};
+  const location = {href: 'https://example.test/?view=life&life_analysis=new'};
   let now = 10000, paints = 0;
   const state = {user: {id: 1}, view: 'life'};
   const document = {
@@ -18,20 +19,22 @@ function fixture({autoMount = false} = {}) {
   };
   class ClockDate extends Date { static now() { return now; } }
   const context = vm.createContext({
-    PageController: class {}, S: state, URL, Date: ClockDate, document,
-    location: {href: 'https://example.test/?view=life&life_analysis=new'},
+    PageController: class {}, S: state, URL, Date: ClockDate, document, location, structuredClone,
     window: {addEventListener: (name, callback) => { windowListeners[name] = callback; }},
     setInterval: (callback, delay) => { intervals.push({callback, delay}); },
     setTimeout: () => 1, clearTimeout() {},
     t: key => key,
+    esc: value => String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char])),
     api: (action, body, query) => new Promise((resolve, reject) => requests.push({action, body, query, resolve, reject}))
   });
+  vm.runInContext(fs.readFileSync('view/life/data.js', 'utf8'), context);
+  vm.runInContext(fs.readFileSync('view/life/analysis-data.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('view/life/analysis.js', 'utf8') + '\nthis.LifeAnalysisPage = LifeAnalysisPage;', context);
   const page = new context.LifeAnalysisPage();
   page.views = []; page.routeSeen = 'new'; page.config.profile_ids = [10];
   page.paint = () => { paints++; if (autoMount) page.mount(); };
   return {
-    page, requests, state, document, modal, listeners, windowListeners, intervals,
+    page, requests, state, document, modal, location, listeners, windowListeners, intervals,
     setNow: value => { now = value; },
     paints: () => paints,
     async settle(index, profiles, unavailable_ids = []) {
@@ -169,4 +172,54 @@ test('unrelated numeric IDs receive different line colors in a small comparison'
   const f = fixture();
   f.page.config.profile_ids = [1, 9, 17, 25];
   assert.equal(new Set(f.page.config.profile_ids.map(id => f.page.color(id))).size, 4);
+});
+
+test('a saved original scale survives empty and partially loaded profiles', () => {
+  const f = fixture();
+  f.page.config.profile_ids = [10, 20];
+  f.page.config.scale_mode = 'original';
+  f.page.config.scale_key = '-100:100';
+  const partial = [{...profile(10), scale_min: 0, scale_max: 10}];
+  const complete = [...partial, {...profile(20), scale_min: -100, scale_max: 100}];
+
+  for (const profiles of [[], partial, complete]) {
+    const html = f.page.filters(profiles);
+    assert.equal(f.page.config.scale_key, '-100:100', 'Rendering must not replace the saved choice with the first available scale');
+    assert.match(html, /<option value="-100:100" selected>-100 … 100<\/option>/);
+    assert.equal((html.match(/value="-100:100"/g) || []).length, 1, 'The saved option is not duplicated once its profile arrives');
+  }
+
+  f.page.config.scale_key = '';
+  f.page.filters(partial);
+  assert.equal(f.page.config.scale_key, '0:10', 'A default is still chosen when no scale has been selected');
+});
+
+test('refresh recovers a saved comparison deep link after its first list request fails', async () => {
+  const f = fixture({autoMount: true});
+  f.page.reset();
+  f.location.href = 'https://example.test/?view=life&life_analysis=7';
+  f.page.mount();
+  assert.equal(f.requests[0].action, 'lifeAnalysisViews');
+  f.requests[0].reject(new Error('Connection lost'));
+  await new Promise(setImmediate);
+  assert.equal(f.page.viewsError, 'Connection lost');
+  assert.notEqual(f.page.routeSeen, '7', 'The unresolved route must remain eligible for recovery');
+
+  const refresh = f.page.handleAction('la-refresh', {}, 0);
+  assert.equal(f.requests[1].action, 'lifeAnalysisViews');
+  const saved = {id: 7, version: 3, name: 'Mi equilibrio', config: {...f.page.defaults(), profile_ids: [20], scale_mode: 'original', scale_key: '-100:100'}};
+  f.requests[1].resolve({views: [saved]});
+  await new Promise(setImmediate);
+  await refresh;
+
+  assert.equal(f.page.viewId, 7);
+  assert.equal(f.page.version, 3);
+  assert.equal(f.page.name, 'Mi equilibrio');
+  assert.equal(f.page.config.scale_key, '-100:100');
+  assert.equal(f.page.routeSeen, '7');
+  assert.equal(f.page.viewsError, '');
+  assert.equal(f.requests[2].action, 'lifeAnalysis');
+  assert.equal(f.requests[2].query.ids, '20');
+  await f.settle(2, [profile(20)]);
+  assert.deepEqual([...f.page.profiles.keys()], [20]);
 });

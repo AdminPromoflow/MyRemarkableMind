@@ -56,10 +56,10 @@ class LifeAnalysisPage extends PageController {
     if(this.views===null&&!this.loadingViews) {void this.loadViews();return;}
     const route=new URL(location.href).searchParams.get('life_analysis');
     if(this.views&&this.routeSeen!==route) {
-      this.routeSeen=route;
       const view=this.views.find(entry=>entry.id===Number(route));
-      if(view)this.useView(view,false);
-      else if(Number(route))this.viewsError=t('error_not_found');
+      if(view){this.routeSeen=route;this.useView(view,false);}
+      else if(Number(route)){if(!this.viewsError)this.viewsError=t('error_not_found');}
+      else this.routeSeen=route;
     }
     if(!this.loadingProfiles&&this.requestedKey!==this.selectionKey())void this.loadSelection();
   }
@@ -137,7 +137,8 @@ class LifeAnalysisPage extends PageController {
     const aspects=LifeAnalysisData.aspects(profiles),byId=new Map(aspects.map(node=>[node.id,node]));
     const label=node=>{let depth=0,parent=node.parent_id,seen=new Set([node.id]);while(parent&&byId.has(parent)&&!seen.has(parent)){seen.add(parent);depth++;parent=byId.get(parent).parent_id;}return '— '.repeat(depth)+LifeData.label(node);};
     const scales=LifeAnalysisData.scales(profiles);
-    if(scales.length&&!scales.includes(this.config.scale_key))this.config.scale_key=scales[0];
+    if(!this.config.scale_key&&scales.length)this.config.scale_key=scales[0];
+    if(this.config.scale_key&&!scales.includes(this.config.scale_key))scales.unshift(this.config.scale_key);
     const select=(key,options)=>`<label class="field"><span>${esc(t('la_'+key))}</span><select data-la-field="${key}">${options.map(([value,text])=>`<option value="${esc(value)}" ${this.config[key]===value?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
     return `<div class="life-analysis-filters">${select('aspect_id',[[this.config.aspect_id,byId.has(this.config.aspect_id)?label(byId.get(this.config.aspect_id)):t('la_choose_aspect')],...aspects.filter(node=>node.id!==this.config.aspect_id).map(node=>[node.id,label(node)])])}<label class="field"><span>${esc(t('la_from'))}</span><input type="date" data-la-field="date_from" value="${esc(this.config.date_from)}"></label><label class="field"><span>${esc(t('la_to'))}</span><input type="date" data-la-field="date_to" value="${esc(this.config.date_to)}"></label>${select('granularity',['event','day','week','month'].map(key=>[key,t('la_'+key)]))}${select('scale_mode',[['relative',t('la_relative')],['original',t('la_original')]])}${this.config.scale_mode==='original'?select('scale_key',scales.map(key=>[key,LifeData.scaleLabel(key)])):''}</div><p class="field-help">${esc(t(this.config.scale_mode==='relative'?'la_relative_hint':'la_original_hint'))}</p>`;
   }
@@ -152,7 +153,7 @@ class LifeAnalysisPage extends PageController {
     const y=value=>bottom-(value-min)/(max-min)*(bottom-top);
     const dateLabel=date=>new Intl.DateTimeFormat(S.language==='es'?'es-CO':'en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date));
     const ticks=Array.from({length:5},(_,i)=>min+(max-min)*i/4);
-    const dates=first===last?[first]:Array.from({length:5},(_,i)=>first+(last-first)*i/4);
+    const dates=first===last?[first]:Array.from({length:3},(_,i)=>first+(last-first)*i/2);
     const chart=`<div class="life-analysis-chart-scroll"><svg class="life-analysis-chart" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(t('la_chart'))}">${ticks.map(value=>`<line x1="${left}" x2="${width-right}" y1="${y(value)}" y2="${y(value)}" class="${value===0?'life-zero':'life-gridline'}"/><text x="${left-12}" y="${y(value)+5}" text-anchor="end">${LifeData.number(value)}${this.config.scale_mode==='relative'?'%':''}</text>`).join('')}${dates.map((date,i)=>`<text x="${first===last?(left+width-right)/2:left+(width-left-right)*(date-first)/(last-first)}" y="${bottom+28}" text-anchor="${dates.length===1?'middle':i===0?'start':i===dates.length-1?'end':'middle'}">${esc(dateLabel(date))}</text>`).join('')}${lines.map(series=>`<g style="--series-color:${this.color(series.profileId)}"><path d="${series.points.map((point,i)=>`${i?'L':'M'}${x(point.date)},${y(point.value)}`).join(' ')}" fill="none" stroke="${this.color(series.profileId)}" stroke-width="2.5"/>${series.points.map((point,index)=>`<g role="button" tabindex="0" data-action="la-point" data-profile="${series.profileId}" data-point="${index}" aria-label="${esc(`${series.name}: ${LifeData.number(point.value)}${this.config.scale_mode==='relative'?'%':''}, ${point.date}`)}"><circle cx="${x(point.date)}" cy="${y(point.value)}" r="12" fill="transparent"/><circle cx="${x(point.date)}" cy="${y(point.value)}" r="5" fill="${this.color(series.profileId)}" stroke="var(--surface)" stroke-width="2"/><title>${esc(`${series.name} · ${point.date}: ${LifeData.number(point.value)}${this.config.scale_mode==='relative'?'%':''} (${point.count})`)}</title></g>`).join('')}</g>`).join('')}</svg></div>`;
     return legend+chart+`<p class="field-help">${esc(t('la_lines_hint'))} ${esc(t('la_date_hint'))}</p>`;
   }

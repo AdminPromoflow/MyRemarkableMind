@@ -260,7 +260,7 @@ class LifePage extends PageController {
       const selection=path.map(node=>`<button type="button" data-picker-node="${esc(node.id)}">${esc(this.label(node))}</button>`).join('<span aria-hidden="true">›</span>');
       const wheel=kind==='experience'&&nodes.length;
       picker.innerHTML=`<div class="life-picker-heading"><strong>${esc(t('life_choose_aspect'))}</strong><button type="button" class="text-btn" data-picker-manage>${esc(t('life_edit_graph'))}</button></div>
-        ${nodes.length?`<p class="field-help">${esc(t(wheel?'life_wheel_hint':'life_graph_select_hint'))}</p><nav class="life-picker-trail" aria-label="${esc(t('life_selection'))}">${path.length?`<button type="button" data-picker-back>${esc(t('back'))}</button>${selection}<button type="button" data-picker-reset>${esc(t('life_clear_selection'))}</button>`:`<span>${esc(t('life_wheel_start'))}</span>`}</nav>`:''}
+        ${nodes.length?`<p class="field-help">${esc(t(wheel?'life_wheel_hint':'life_graph_select_hint'))}</p><nav class="life-picker-trail" aria-label="${esc(t('life_selection'))}">${path.length?`<button type="button" data-picker-back>${esc(t('back'))}</button>${selection}<button type="button" data-picker-reset>${esc(t('life_clear_selection'))}</button>`:`<span>${esc(t(wheel?'life_wheel_start':'life_graph_start'))}</span>`}</nav>`:''}
         ${wheel?`<div class="life-wheel-toolbar"><button type="button" class="text-btn" data-picker-zoom aria-pressed="${zoomed}">${esc(t(zoomed?'life_wheel_fit':'life_wheel_zoom'))}</button></div><div class="life-wheel-scroll${zoomed?' is-zoomed':''}">${LifeEmotionWheel.render(nodes,path)}</div>${children.length&&path.length<3?`<details data-wheel-choices ${listOpen?'open':''}><summary>${esc(t('life_wheel_list'))}</summary>${options(children)}</details>`:''}`:''}
         ${!nodes.length?`<div class="life-graph-empty"><p>${esc(t('life_graph_unconfigured',{kind:t('life_'+kind)}))}</p><button type="button" class="btn secondary" data-picker-manage>${icon('plus')}${esc(t('life_new_aspect'))}</button></div>`:children.length?(!wheel||path.length>=3?options(children):''):parent?`<div class="life-value-picker"><label>${esc(t('life_intensity'))}<input type="number" data-picker-number min="${min}" max="${max}" step="1" required value="${Math.min(max,Math.max(min,0))}"></label><input type="range" data-picker-range min="${min}" max="${max}" step="1" value="${Math.min(max,Math.max(min,0))}" aria-label="${esc(t('life_intensity'))}"><button type="button" class="btn secondary" data-picker-add>${esc(t('life_select_rating'))}</button></div><p class="field-help">${esc(t('life_pending_rating_hint'))}</p>`:''}`;
     };
@@ -298,10 +298,15 @@ class LifePage extends PageController {
       const button=event.target.closest('[data-picker-node],[data-picker-back],[data-picker-reset],[data-picker-zoom],[data-picker-manage],[data-picker-add],[data-remove-rating]');if(!button||form.dataset.busy==='true')return;
       if(button.hasAttribute('data-picker-manage')){
         return this.eventGraphEditor(kind,catalog=>{
+          const leaf=path.at(-1)?.id,value=picker.querySelector('[data-picker-number]')?.value;
           profile.catalog=catalog;refreshNodes();
           path=path.filter(node=>nodes.some(entry=>entry.id===node.id));
           if(path.length)path=LifeData.path(nodes,path.at(-1).id);
           drawPicker();
+          if(path.at(-1)?.id===leaf&&value!==undefined){
+            const input=picker.querySelector('[data-picker-number]');
+            if(input){input.value=value;picker.querySelector('[data-picker-range]').value=value;}
+          }
         });
       }
       if(button.hasAttribute('data-picker-zoom')){

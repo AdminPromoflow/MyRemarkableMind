@@ -195,9 +195,10 @@
 .life-wheel-sector text { fill: #302a38; font-family: inherit; font-weight: 550; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .life-wheel-sector[data-wheel-level="1"] text { font-weight: 700; }
 .life-wheel-sector[aria-disabled="true"] { cursor: default; }
-.life-wheel-sector[aria-disabled="true"] path { fill: color-mix(in srgb, var(--aspect-color) 18%, #bdbac1); }
+.life-wheel-sector[aria-disabled="true"] path { fill: color-mix(in srgb, var(--aspect-color) 30%, #c8c5cc); }
+.life-wheel-unassigned { fill: color-mix(in srgb, var(--aspect-color) 30%, #c8c5cc); stroke: white; stroke-width: 1.6; pointer-events: none; }
 .life-wheel-sector[aria-disabled="true"] text { fill: #514b58; }
-.life-wheel-sector.is-selected path { fill: color-mix(in srgb, var(--aspect-color) 68%, white); stroke: #494052; stroke-width: 3; }
+.life-wheel-sector.is-selected path { fill: color-mix(in srgb, var(--aspect-color) 50%, white); stroke: #494052; stroke-width: 3; }
 .life-wheel-sector[aria-disabled="false"]:hover path { fill: color-mix(in srgb, var(--aspect-color) 58%, white); }
 .life-wheel-sector:focus-visible path { stroke: #251735; stroke-width: 5; stroke-dasharray: 7 3; }
 [data-wheel-choices] { margin: 12px 0; font-size: 14px; }

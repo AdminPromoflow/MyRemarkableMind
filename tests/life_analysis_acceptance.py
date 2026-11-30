@@ -115,7 +115,7 @@ def run(owner, other, guest, check):
     catalog = owner.data()['life']['catalog']
     custom_id = key()
     call('saveLifeCatalog', {'entity': 'aspects', 'version': catalog['version'],
-                            'entry': {'id': custom_id, 'name': 'Aspecto secreto', 'parent_id': None, 'color': '#447788', 'archived': False}})
+                            'entry': {'id': custom_id, 'name': 'Aspecto secreto '+custom_id[:8], 'parent_id': None, 'color': '#447788', 'archived': False}})
     save_event(relationship, 'Secret custom feeling', -500, aspect=custom_id)
     email = other.boot()['user']['email']
     invitation_profile = call('shareLifeProfile', {'profile_id': relationship, 'email': email})
