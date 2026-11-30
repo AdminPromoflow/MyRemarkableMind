@@ -139,6 +139,12 @@
 .life-pan-card.is-selected { border-color: var(--purple); }
 .life-pan-card small { color: var(--muted); }
 .life-pan-card .icon { width: 14px; height: 14px; }
+.life-pan-card-select { display: grid; gap: 8px; width: 100%; text-align: left; }
+.life-pan-card footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.life-pan-card-actions { display: flex; gap: 4px; margin-left: auto; }
+.life-pan-card-actions .icon-btn { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--purple-dark); background: var(--surface); }
+.life-pan-card-actions .icon-btn:hover { background: var(--lavender-wash); border-color: var(--lavender); }
+.life-pan-card-select:focus-visible, .life-pan-card-actions .icon-btn:focus-visible { outline: 2px solid var(--purple); outline-offset: 3px; }
 .life-chart-heading p, .life-chart-footnote { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .life-chart-heading > div { flex: 1; }
 .life-chart-heading label { display: grid; gap: 6px; font-size: 12px; }
@@ -146,7 +152,6 @@
 .life-legend button { display: flex; align-items: center; gap: 7px; }
 .life-legend button > span { width: 9px; height: 9px; background: var(--aspect-color); border-radius: 50%; }
 .life-explore-node { display: flex; justify-content: space-between; width: 100%; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.life-selected-event { margin: 24px 0 0 30px; }
 .life-chart-table { font-size: 13px; margin-top: 16px; }
 .life-chart-table th, .life-chart-table td { padding: 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .life-preview-modal { width: min(1100px, 96vw); }
