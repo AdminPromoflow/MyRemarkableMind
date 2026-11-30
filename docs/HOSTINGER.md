@@ -8,6 +8,16 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## Grupos de My Life — 30 de noviembre de 2026
+
+**My Life → Nuevo perfil de vida → Grupo**, o **Crear grupo**, crea un grupo con nombre propio. Puede combinar perfiles existentes y nuevos de vínculos, áreas, situaciones, triggers y temas personales. Los nuevos integrantes también aparecen como perfiles individuales en My Life. Ajustes del perfil permite añadir o retirar integrantes; retirarlos conserva sus perfiles y las observaciones anteriores.
+
+Cada experiencia del grupo guarda fecha, descripción general y notas y valoraciones independientes por integrante. Diario presenta todas las observaciones; Panorama permite elegir un sentimiento para comparar integrantes o filtrar uno y explorar sus sentimientos. Analizar juntos conserva su función independiente para comparar perfiles individuales. El grupo no copia sus registros a las historias individuales ni concede acceso a ellas al compartirlo.
+
+Aplicada y verificada **033_life_groups.sql** en `mi_rutina` local y `u348170507_habits` en Hostinger. Añade `life_profiles.profile_kind`, `life_group_members` y `life_events.participants_json`. SHA-256: `1efb260af2728cb7266d12cc39ed77066ceaad27bee907bf342bc5aec94a059b`. Hostinger confirmó checksum, las dos columnas y las dos relaciones con `life_profiles`. Se conservaron hábitos/tareas/metas/documentos/perfiles/eventos: local `40 / 0 / 0 / 0 / 0 / 0`, Hostinger `56 / 9 / 5 / 68 / 2 / 4`. No se insertaron ejemplos en las bases reales. Evidencia: `tests/.runtime/life-groups-hostinger.png`.
+
+Validación: 475 comprobaciones HTTP y nueve de esquema en una base aislada, 43 pruebas JavaScript relacionadas, sintaxis y `git diff --check`. Se comprobó en navegador la creación con perfiles existentes y nuevos, notas y sentimientos independientes, guardado y recarga, Panorama, filtro por integrante, edición de integrantes, separación de Analizar juntos y formularios móviles de 390 px. Los permisos y las clasificaciones históricas incluyen las observaciones por integrante. El código queda en el proyecto local para la publicación habitual por Git; Hostinger recibió únicamente el cambio de base de datos.
+
 ## My Life — 29 de noviembre de 2026
 
 Comparaciones: **My Life → Analizar juntos** permite seleccionar varios vínculos, áreas, situaciones u otros perfiles; una línea por ítem compara el mismo sentimiento y sus descendientes sobre fechas reales. Se pueden guardar comparaciones privadas con nombre, filtros de fecha y agrupación por evento/día/semana/mes. La escala relativa conserva el signo: 8/10 y 800/1000 son 80 %, y −8 con límite −10 es −80 %. Cada punto conserva el valor y la escala originales y permite abrir la experiencia y regresar. Cero cuenta como valoración; la ausencia queda sin observación. Las diferencias relativas se expresan en puntos porcentuales.

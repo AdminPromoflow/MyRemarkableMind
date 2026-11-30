@@ -124,7 +124,7 @@ class LifeAnalysisPage extends PageController {
     confirmAction('la_delete_confirm',async()=>{const result=await api('deleteLifeAnalysisView',{id,version});this.views=result.views;closeModal();this.fresh();});
   }
   selectedProfiles() { return this.config.profile_ids.map(id=>this.profiles.get(id)).filter(Boolean); }
-  selectable() { return this.life.data.profiles.filter(profile=>!profile.archived||this.config.profile_ids.includes(profile.item_id)); }
+  selectable() { return this.life.data.profiles.filter(profile=>profile.profile_kind!=='group'&&(!profile.archived||this.config.profile_ids.includes(profile.item_id))); }
   button(action,key,attrs='',style='btn secondary') {return this.life.button(action,key,attrs,style);}
   returnLink(id) {return this.returnProfileId===id?`<div class="life-return-links">${this.button('la-open','la_back',`data-id="${this.viewId}"`,'text-btn')}</div>`:'';}
   selector() {

@@ -42,5 +42,16 @@ class LifeData {
   }
   static active(nodes,node) { return this.path(nodes,node.id).every(parent=>!parent.archived); }
   static aspectsForKind(nodes, kind = 'experience') { return nodes.filter(node => (node.event_kind || 'experience') === kind); }
+  static profileCategory(profile) { return profile.profile_kind==='group'?'__groups':profile.category_key; }
+  static groupSeries(events,aspectId) {
+    const colors=['#8E78B8','#47957D','#C96883','#727D91','#B19A29','#B06835'],lines=new Map();
+    for(const event of events)for(const member of event.participants||[]) {
+      const values=member.ratings.filter(rating=>Number.isFinite(rating.value)&&rating.path.some(node=>node.id===aspectId)).map(rating=>rating.value);
+      if(!values.length)continue;
+      if(!lines.has(member.member_id))lines.set(member.member_id,{id:`member-${member.member_id}`,name:member.name,color:colors[lines.size%colors.length],hasChildren:false,values:{}});
+      lines.get(member.member_id).values[event.id]=values.reduce((sum,value)=>sum+value,0)/values.length;
+    }
+    return [...lines.values()];
+  }
   static number(value) { return Number.isInteger(value) ? String(value) : value.toFixed(1); }
 }

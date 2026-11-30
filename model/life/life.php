@@ -7,6 +7,39 @@ final class LifeModel extends BaseModel
     {
         return (bool) $this->db->one("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='life_profiles'");
     }
+    public function groupsAvailable(): bool
+    {
+        return (bool) $this->db->one("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='life_group_members'");
+    }
+    private function members(int $id): array
+    {
+        return $this->db->all('SELECT p.item_id,p.category_key,p.archived,i.name FROM life_group_members g JOIN life_profiles p ON p.item_id=g.member_profile_id JOIN mindspace_items i ON i.id=p.item_id WHERE g.group_profile_id=? ORDER BY g.sort_order,p.item_id',[$id]);
+    }
+    private function saveMembers(int $id, mixed $entries, array $group): void
+    {
+        if (!is_array($entries) || !array_is_list($entries) || count($entries)<1 || count($entries)>100) fail('life_group_members_required');
+        $ids=[];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) fail('error_validation');
+            if (isset($entry['profile_id'])) {
+                $memberId=self::integer($entry['profile_id'],1,PHP_INT_MAX);
+                $member=$this->row($memberId,true,true);
+                if (($member['profile_kind'] ?? 'individual') !== 'individual' || $memberId === $id) fail('error_validation');
+            } else {
+                $item=(new MindSpacesModel($this->db,$this->user))->create([
+                    'kind'=>'life','name'=>Validate::text($entry,'name',120),'category_key'=>self::key($entry['category_key'] ?? ''),
+                    'client_key'=>self::uuid($entry['client_key'] ?? null),'mindspace_id'=>$group['mindspace_id'],
+                    'parent_id'=>$group['parent_id'],'scale_min'=>(int)$group['scale_min'],'scale_max'=>(int)$group['scale_max'],
+                ]);
+                $memberId=(int)$item['id'];
+                if ($memberId === $id || ($this->row($memberId,true)['profile_kind'] ?? 'individual') !== 'individual') fail('error_validation');
+            }
+            if (in_array($memberId,$ids,true)) fail('error_duplicate',409);
+            $ids[]=$memberId;
+        }
+        $this->db->run('DELETE FROM life_group_members WHERE group_profile_id=?',[$id]);
+        foreach ($ids as $position=>$memberId) $this->db->run('INSERT INTO life_group_members(group_profile_id,member_profile_id,sort_order) VALUES (?,?,?)',[$id,$memberId,$position]);
+    }
     private function ready(): void { if (!$this->available()) fail('life_setup',503); }
     private static function key(mixed $value): string
     {
@@ -98,15 +131,21 @@ final class LifeModel extends BaseModel
     {
         $this->ready();
         $item = $this->nativeItem($itemId,'life');
+        $profileKind=Validate::choice($data['profile_kind'] ?? 'individual',['individual','group']);
+        if ($profileKind==='group' && !$this->groupsAvailable()) fail('life_groups_setup',503);
         $category = self::key($data['category_key'] ?? 'personal');
         $types = array_column($this->catalog()['types'],null,'id');
-        if (!isset($types[$category]) || $types[$category]['archived']) fail('error_validation');
+        if ($profileKind!=='group' && (!isset($types[$category]) || $types[$category]['archived'])) fail('error_validation');
         [$min,$max] = self::scale($data);
         if (!empty($data['content_folder_id'])) $folder = $this->nativeItem((int)$data['content_folder_id'],'folder');
         else {
             $folder = (new MindSpacesModel($this->db,$this->user))->create(['kind'=>'folder','name'=>mb_substr($item['name'].' · My Life',0,120),'mindspace_id'=>$item['mindspace_id'],'parent_id'=>$item['parent_id'],'client_key'=>self::randomKey()]);
         }
         $this->db->run('INSERT INTO life_profiles(item_id,category_key,description,scale_min,scale_max,content_folder_id) VALUES (?,?,?,?,?,?)',[$itemId,$category,Validate::text($data,'description',5000,false),$min,$max,$folder['id']]);
+        if ($profileKind==='group') {
+            $this->db->run("UPDATE life_profiles SET profile_kind='group' WHERE item_id=?",[$itemId]);
+            $this->saveMembers($itemId,$data['members'] ?? [],$item+['scale_min'=>$min,'scale_max'=>$max]);
+        }
     }
     private static function randomKey(): string
     {
@@ -119,11 +158,15 @@ final class LifeModel extends BaseModel
         if (($data['version'] ?? 0) !== (int)$row['version']) fail('error_mindspace_conflict',409);
         $category = self::key($data['category_key'] ?? $row['category_key']);
         $types = array_column($this->catalog()['types'],null,'id');
-        if (!isset($types[$category]) || ($types[$category]['archived'] && $category !== $row['category_key'])) fail('error_validation');
+        if (($row['profile_kind'] ?? 'individual')!=='group' && (!isset($types[$category]) || ($types[$category]['archived'] && $category !== $row['category_key']))) fail('error_validation');
         [$min,$max] = self::scale($data + $row);
         $folder = array_key_exists('content_folder_id',$data) ? $data['content_folder_id'] : $row['content_folder_id'];
         if ($folder) $this->nativeItem((int)$folder,'folder');
         $this->db->run('UPDATE life_profiles SET category_key=?,description=?,scale_min=?,scale_max=?,content_folder_id=?,archived=?,version=version+1 WHERE item_id=?',[$category,Validate::text($data + $row,'description',5000,false),$min,$max,$folder ?: null,self::flag($data['archived'] ?? (int)$row['archived']),$row['item_id']]);
+        if (array_key_exists('members',$data)) {
+            if (($row['profile_kind'] ?? 'individual') !== 'group') fail('error_validation');
+            $this->saveMembers((int)$row['item_id'],$data['members'],array_replace($row,['scale_min'=>$min,'scale_max'=>$max]));
+        }
         return $this->profile((int)$row['item_id']);
     }
     public function data(): array
@@ -131,28 +174,29 @@ final class LifeModel extends BaseModel
         if (!$this->available()) return ['available'=>false,'profiles'=>[],'resources'=>[],'incoming'=>[]];
         $profiles = $this->db->all('SELECT p.*,i.name,i.mindspace_id,i.parent_id,m.owner_user_id FROM life_profiles p JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id WHERE m.owner_user_id=? ORDER BY i.name,i.id',[$this->uid()]);
         foreach ($profiles as &$profile) $profile['permission']='owner'; unset($profile);
-        $incoming = $this->db->all("SELECT s.id,s.profile_id,s.status,i.name,u.name AS owner_name,p.category_key FROM life_shares s JOIN life_profiles p ON p.item_id=s.profile_id JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id JOIN users u ON u.id=m.owner_user_id AND u.status='active' WHERE s.recipient_email=? AND s.status IN ('pending','accepted') ORDER BY s.id DESC",[$this->user['email']]);
-        foreach ($incoming as $share) if ($share['status']==='accepted') $profiles[]=['item_id'=>$share['profile_id'],'name'=>$share['name'],'category_key'=>$share['category_key'],'permission'=>'viewer','archived'=>0,'owner_name'=>$share['owner_name']];
+        $profileKindColumn=$this->groupsAvailable()?"p.profile_kind":"'individual' AS profile_kind";
+        $incoming = $this->db->all("SELECT s.id,s.profile_id,s.status,i.name,u.name AS owner_name,p.category_key,$profileKindColumn FROM life_shares s JOIN life_profiles p ON p.item_id=s.profile_id JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id JOIN users u ON u.id=m.owner_user_id AND u.status='active' WHERE s.recipient_email=? AND s.status IN ('pending','accepted') ORDER BY s.id DESC",[$this->user['email']]);
+        foreach ($incoming as $share) if ($share['status']==='accepted') $profiles[]=['item_id'=>$share['profile_id'],'name'=>$share['name'],'category_key'=>$share['category_key'],'profile_kind'=>$share['profile_kind'],'permission'=>'viewer','archived'=>0,'owner_name'=>$share['owner_name']];
         $resources = $this->db->all('SELECT r.id,r.profile_id,r.event_id,r.item_id,r.goal_id,p.name AS profile_name,e.title AS event_title FROM life_resources r JOIN mindspace_items p ON p.id=r.profile_id JOIN mindspaces m ON m.id=p.mindspace_id LEFT JOIN life_events e ON e.id=r.event_id WHERE m.owner_user_id=?',[$this->uid()]);
-        return ['available'=>true,'catalog'=>$this->catalog(),'profiles'=>$profiles,'resources'=>$resources,'incoming'=>$incoming];
+        return ['available'=>true,'groups_available'=>$this->groupsAvailable(),'catalog'=>$this->catalog(),'profiles'=>$profiles,'resources'=>$resources,'incoming'=>$incoming];
     }
     public function profile(int $id): array
     {
         $profile = $this->row($id); $mine = $profile['permission']==='owner';
         $events = $this->db->all('SELECT * FROM life_events WHERE profile_id=?'.($mine ? '' : ' AND is_shared=1').' ORDER BY occurred_on DESC,id DESC',[$id]);
-        foreach ($events as &$event) { $event['ratings']=json_decode($event['ratings_json'],true,32,JSON_THROW_ON_ERROR); unset($event['ratings_json'],$event['client_key']); } unset($event);
+        foreach ($events as &$event) { $event['ratings']=json_decode($event['ratings_json'],true,32,JSON_THROW_ON_ERROR); $event['participants']=json_decode($event['participants_json'] ?? '[]',true,32,JSON_THROW_ON_ERROR); unset($event['ratings_json'],$event['participants_json'],$event['client_key']); } unset($event);
         $resources = $this->db->all('SELECT r.id,r.profile_id,r.event_id,r.item_id,r.goal_id,r.is_shared,COALESCE(g.name,i.name,r.saved_name) AS name,i.kind,g.status AS goal_status,g.target_date FROM life_resources r LEFT JOIN mindspace_items i ON i.id=r.item_id LEFT JOIN goals g ON g.id=r.goal_id LEFT JOIN life_events e ON e.id=r.event_id WHERE r.profile_id=?'.($mine ? '' : ' AND r.is_shared=1 AND (r.event_id IS NULL OR e.is_shared=1)').' ORDER BY r.id',[$id]);
         $comments = $this->db->all('SELECT c.*,u.name AS author_name FROM life_comments c JOIN life_events e ON e.id=c.event_id JOIN users u ON u.id=c.user_id WHERE e.profile_id=?'.($mine ? '' : ' AND e.is_shared=1').' ORDER BY c.id',[$id]);
         $owner = $this->db->one('SELECT u.id,u.email,s.language,s.timezone FROM users u JOIN user_settings s ON s.user_id=u.id WHERE u.id=?',[$profile['owner_user_id']]);
         $catalog = $mine ? $this->catalog() : (new self($this->db,$owner))->catalog();
         if (!$mine) {
             $used = [];
-            foreach ($events as $event) foreach ($event['ratings'] as $rating) foreach ($rating['path'] as $node) $used[$node['id']]=true;
+            foreach ($events as $event) foreach (array_merge($event['ratings'],...array_column($event['participants'],'ratings')) as $rating) foreach ($rating['path'] as $node) $used[$node['id']]=true;
             $catalog['aspects']=array_values(array_filter($catalog['aspects'],fn($node)=>isset($used[$node['id']])));
-            $catalog['types']=array_values(array_filter($catalog['types'],fn($type)=>$type['id']===$profile['category_key']));
+            $catalog['types']=array_values(array_filter($catalog['types'],fn($type)=>in_array($type['id'],array_merge([$profile['category_key']],...array_map(fn($event)=>array_column($event['participants'],'category_key'),$events)),true)));
             unset($profile['content_folder_id'],$profile['mindspace_id'],$profile['parent_id'],$profile['owner_email']);
         }
-        $profile += ['events'=>$events,'resources'=>$resources,'comments'=>$comments,'catalog'=>$catalog,
+        $profile += ['members'=>$mine && ($profile['profile_kind'] ?? 'individual')==='group' ? $this->members($id) : [],'events'=>$events,'resources'=>$resources,'comments'=>$comments,'catalog'=>$catalog,
             'shares'=>$mine ? $this->db->all('SELECT id,recipient_email,status FROM life_shares WHERE profile_id=? ORDER BY id',[$id]) : []];
         return $profile;
     }
@@ -163,6 +207,33 @@ final class LifeModel extends BaseModel
         $profile = $this->row((int)$event['profile_id'],$owner);
         if ($profile['permission'] !== 'owner' && !$event['is_shared']) fail('error_not_found',404);
         return [$event,$profile];
+    }
+    private function cleanRatings(mixed $ratings, array $previous, string $kind, int $min, int $max): array
+    {
+        if (!is_array($ratings) || !array_is_list($ratings) || count($ratings)>30) fail('error_validation');
+        $aspects = array_column($this->catalog()['aspects'],null,'id');
+        $previous=array_column($previous,null,'aspect_id');
+        $clean = []; $seen=[];
+        foreach ($ratings as $rating) {
+            if (!is_array($rating)) fail('error_validation');
+            $aspectId=self::key($rating['aspect_id'] ?? '');
+            if (isset($seen[$aspectId])) fail('error_validation');
+            $seen[$aspectId]=true;
+            $value=self::integer($rating['value'] ?? null,$min,$max);
+            // An existing observation keeps its original classification and labels.
+            $path=$previous[$aspectId]['path'] ?? [];
+            if (!$path) {
+                $cursor=$aspectId; $visited=[];
+                while ($cursor) {
+                    if (!isset($aspects[$cursor]) || $aspects[$cursor]['archived'] || ($aspects[$cursor]['event_kind'] ?? 'experience') !== $kind || isset($visited[$cursor]) || count($visited)>=8) fail('error_validation');
+                    $visited[$cursor]=true; $node=$aspects[$cursor];
+                    array_unshift($path,array_intersect_key($node,array_flip(['id','name','name_en','color'])));
+                    $cursor=$node['parent_id'];
+                }
+            }
+            $clean[]=['aspect_id'=>$aspectId,'value'=>$value,'path'=>$path];
+        }
+        return $clean;
     }
     public function saveEvent(array $data): array
     {
@@ -182,34 +253,31 @@ final class LifeModel extends BaseModel
         if ($precision==='month') $date=substr($date,0,7).'-01';
         if ($precision==='year') $date=substr($date,0,4).'-01-01';
         $min = (int)($old['scale_min'] ?? $profile['scale_min']); $max = (int)($old['scale_max'] ?? $profile['scale_max']);
-        $ratings = $data['ratings'] ?? [];
-        if (!is_array($ratings) || !array_is_list($ratings) || count($ratings)>30) fail('error_validation');
-        $aspects = array_column($this->catalog()['aspects'],null,'id');
-        $previous = $old ? array_column(json_decode($old['ratings_json'],true,32,JSON_THROW_ON_ERROR),null,'aspect_id') : [];
-        $clean = []; $seen=[];
-        foreach ($ratings as $rating) {
-            if (!is_array($rating)) fail('error_validation');
-            $aspectId=self::key($rating['aspect_id'] ?? '');
-            if (isset($seen[$aspectId])) fail('error_validation');
-            $seen[$aspectId]=true;
-            $value=self::integer($rating['value'] ?? null,$min,$max);
-            // An existing observation keeps its original classification and labels.
-            $path=($old && $old['kind'] === $kind) ? ($previous[$aspectId]['path'] ?? []) : [];
-            if (!$path) {
-                $cursor=$aspectId; $visited=[];
-                while ($cursor) {
-                    if (!isset($aspects[$cursor]) || $aspects[$cursor]['archived'] || ($aspects[$cursor]['event_kind'] ?? 'experience') !== $kind || isset($visited[$cursor]) || count($visited)>=8) fail('error_validation');
-                    $visited[$cursor]=true; $node=$aspects[$cursor];
-                    array_unshift($path,array_intersect_key($node,array_flip(['id','name','name_en','color'])));
-                    $cursor=$node['parent_id'];
-                }
+        $previous=$old && $old['kind']===$kind ? json_decode($old['ratings_json'],true,32,JSON_THROW_ON_ERROR) : [];
+        $clean=$this->cleanRatings($data['ratings'] ?? [],$previous,$kind,$min,$max);
+        $participants=[];
+        if (($profile['profile_kind'] ?? 'individual')==='group') {
+            $entries=$data['participants'] ?? ($old ? json_decode($old['participants_json'] ?? '[]',true,32,JSON_THROW_ON_ERROR) : []);
+            if (!is_array($entries) || !array_is_list($entries) || count($entries)>100) fail('error_validation');
+            $members=array_column($this->members((int)$profile['item_id']),null,'item_id');
+            $oldEntries=$old ? array_column(json_decode($old['participants_json'] ?? '[]',true,32,JSON_THROW_ON_ERROR),null,'member_id') : [];
+            $seen=[];
+            foreach ($entries as $entry) {
+                if (!is_array($entry)) fail('error_validation');
+                $memberId=self::integer($entry['member_id'] ?? null,1,PHP_INT_MAX);
+                if (isset($seen[$memberId]) || (!isset($members[$memberId]) && !isset($oldEntries[$memberId]))) fail('error_validation');
+                $seen[$memberId]=true;
+                $snapshot=$oldEntries[$memberId] ?? $members[$memberId];
+                $ratings=$this->cleanRatings($entry['ratings'] ?? [],$old && $old['kind']===$kind ? ($oldEntries[$memberId]['ratings'] ?? []) : [],$kind,$min,$max);
+                $description=Validate::text($entry,'description',10000,false);
+                if ($ratings || $description!=='') $participants[]=['member_id'=>$memberId,'name'=>$snapshot['name'],'category_key'=>$snapshot['category_key'],'description'=>$description,'ratings'=>$ratings];
             }
-            $clean[]=['aspect_id'=>$aspectId,'value'=>$value,'path'=>$path];
-        }
+        } elseif (!empty($data['participants'])) fail('error_validation');
         $values=[Validate::text($data,'title',190),$date,$precision,$kind,Validate::text($data,'description',20000,false),$min,$max,json_encode($clean,JSON_THROW_ON_ERROR),self::flag($data['is_shared'] ?? false)];
         if ($old) $this->db->run('UPDATE life_events SET title=?,occurred_on=?,date_precision=?,kind=?,description=?,scale_min=?,scale_max=?,ratings_json=?,is_shared=?,version=version+1 WHERE id=?',[...$values,$id]);
         else $this->db->run('INSERT INTO life_events(title,occurred_on,date_precision,kind,description,scale_min,scale_max,ratings_json,is_shared,profile_id,client_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[...$values,$profile['item_id'],$key]);
         if (!$old) $id=$this->db->id();
+        if (($profile['profile_kind'] ?? 'individual')==='group') $this->db->run('UPDATE life_events SET participants_json=? WHERE id=?',[json_encode($participants,JSON_THROW_ON_ERROR),$id]);
         return $this->profile((int)$profile['item_id']) + ['saved_event_id'=>(int)$id];
     }
     public function deleteEvent(array $data): array
