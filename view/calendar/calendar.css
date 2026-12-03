@@ -57,6 +57,7 @@
 .planner-note-row.is-done .planner-note-name { text-decoration:line-through; text-decoration-thickness:1px; color:#91958b; }
 .planner-note-row { position:relative; }
 .planner-note-name { cursor:grab; }
+.planner-note-row[data-planner-unfinished] .planner-note-name { cursor:pointer; }
 .planner-drag-handle { display:grid; place-items:center; flex:none; width:18px; height:var(--note-rule); padding:0; color:#909588; cursor:grab; touch-action:none; opacity:0; }
 .planner-drag-handle span { font:20px/1 sans-serif; }
 .planner-note-row:hover .planner-drag-handle, .planner-note-row:focus-within .planner-drag-handle { opacity:1; }

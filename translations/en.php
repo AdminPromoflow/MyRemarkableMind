@@ -875,6 +875,7 @@ return [
     'planner_existing_categories' => 'Existing categories',
     'planner_new_category_name' => 'New category name',
     'planner_no_category' => 'No category',
+    'planner_unfinished' => 'Not finished',
     'planner_categories_left' => 'Scroll categories left',
     'planner_categories_right' => 'Scroll categories right',
     'planner_filter_category' => 'Filter tasks by category',

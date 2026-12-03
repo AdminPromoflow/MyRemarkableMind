@@ -49,7 +49,7 @@ test('manual ordering is per day, survives a fresh snapshot and keeps completion
 test('category filters start all selected without All, toggle independently and allow none selected',async()=>{
   const {S,CalendarPage,plannerNoteEntries,plannerCategoryFilters}=fixture(),page=new CalendarPage();
   const html=plannerCategoryFilters();
-  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,2);
+  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,3);
   assert.doesNotMatch(html,/data-category=""|planner_all_tasks/);
   const visible=()=>Array.from(plannerNoteEntries(S.date),entry=>entry.id);
   assert.deepEqual(visible(),[1,2,3,4]);

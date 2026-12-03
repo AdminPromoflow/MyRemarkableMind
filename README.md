@@ -152,6 +152,8 @@ El menú de tres puntos permite **Copiar**, **Cortar**, **Pegar** y **Eliminar**
 
 ## Mi día a día
 
+La hoja de hoy incluye la categoría **Sin terminar / Not finished**, que reúne automáticamente las tareas sin completar de cualquier fecha anterior, con su fecha original y de más antigua a más reciente. Solo incluye tareas; los hábitos y las actividades sin fecha de **Pendings** mantienen sus vistas habituales. La categoría se puede mostrar u ocultar como las demás y conserva esa selección. Marcar una tarea aquí registra su cumplimiento en la fecha programada y la retira de Sin terminar; editarla permite reprogramarla. Las fechas, categorías originales y vínculos se conservan, y las hojas históricas mantienen sus registros. Las tareas antiguas con repetición muestran por separado cada fecha sin completar. No requiere migración SQL.
+
 Cada actividad muestra una banderita entre el checkbox y el nombre, rellena con el color de su categoría. Al pasar el mouse, enfocar con teclado o tocar la banderita, aparece el nombre de la categoría a su derecha, sin cubrir el checkbox. Los hábitos compartidos conservan el nombre y color de su categoría aunque esta no esté en el catálogo personal.
 
 Debajo de **Tareas**, las banderitas con el nombre y color de cada categoría filtran las actividades de la fecha seleccionada. **Todas** está seleccionada al entrar y permite volver a mostrar todas las actividades. El filtro vuelve a la primera hoja, se conserva al cambiar de fecha y también incluye las categorías de hábitos compartidos y **Sin categoría** cuando hay actividades sin asignar. La fila se desplaza horizontalmente cuando no cabe.

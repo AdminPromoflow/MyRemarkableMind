@@ -875,6 +875,7 @@ return [
     'planner_existing_categories' => 'Categorías existentes',
     'planner_new_category_name' => 'Nombre de la nueva categoría',
     'planner_no_category' => 'Sin categoría',
+    'planner_unfinished' => 'Sin terminar',
     'planner_categories_left' => 'Desplazar categorías a la izquierda',
     'planner_categories_right' => 'Desplazar categorías a la derecha',
     'planner_filter_category' => 'Filtrar tareas por categoría',

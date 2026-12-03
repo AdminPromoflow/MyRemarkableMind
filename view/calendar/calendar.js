@@ -337,7 +337,29 @@ function plannerEntries(date) {
     || (a.scheduled_time || '').localeCompare(b.scheduled_time || '') || a.name.localeCompare(b.name));
 }
 
-function plannerEntryKey(entry) { return `${entry.kind}:${entry.id}`; }
+function plannerEntryKey(entry) { return `${entry.kind}:${entry.id}${entry.unfinished_date ? ':'+entry.unfinished_date : ''}`; }
+
+const PLANNER_UNFINISHED_CATEGORY = 'unfinished';
+const PLANNER_UNFINISHED_COLOR = '#B77943';
+
+// Keep the original occurrence date so completing an overdue task records the right day.
+function plannerUnfinishedEntries() {
+  const cutoff = today(), entries = [];
+  const completed = new Set((S.data.calendar?.completions || []).map(c => `${Number(c.task_id)}:${c.completed_on}`));
+  for (const task of S.data.calendar?.tasks || []) {
+    if (!task.start_date || task.start_date >= cutoff || task.recurrence === 'pending') continue;
+    const last = task.recurrence === 'once' ? task.start_date : [task.end_date || cutoff,shift(cutoff,-1)].sort()[0];
+    for (let date = task.start_date; date <= last; date = shift(date,1)) {
+      if (scheduled(task,date) && !completed.has(`${Number(task.id)}:${date}`)) entries.push({...task,kind:'task',completed:false,unfinished_date:date});
+    }
+  }
+  return entries.sort((a,b) => a.unfinished_date.localeCompare(b.unfinished_date)
+    || (a.scheduled_time || '').localeCompare(b.scheduled_time || '') || a.name.localeCompare(b.name));
+}
+
+function plannerSheetEntries(date) {
+  return [...plannerEntries(date),...(date === today() ? plannerUnfinishedEntries() : [])];
+}
 
 // Reorder the visible entries in their existing slots, preserving every hidden category.
 function plannerMovedOrder(entries, visible, source, target, after = false) {
@@ -361,7 +383,7 @@ function plannerCategoryColors() {
   const signature = JSON.stringify(entries);
   if (plannerColorCache.signature === signature) return plannerColorCache.colors;
   const normalize = color => /^#[0-9a-f]{6}$/i.test(color || '') ? color.toUpperCase() : null;
-  const reserved = new Set(entries.map(([,color]) => normalize(color))), used = new Set(['#87947A']);
+  const reserved = new Set(entries.map(([,color]) => normalize(color))), used = new Set(['#87947A',PLANNER_UNFINISHED_COLOR]);
   const palette = ['#C75B7A','#498FB5','#E0A33F','#6AA56B','#9270BE','#DA7950','#42A59E','#BD6AA4','#889C41','#657EC5','#B58554','#499C81'];
   const colors = new Map(); let next = 0;
   const generated = index => {
@@ -382,6 +404,7 @@ function plannerCategoryColors() {
 }
 
 function plannerEntryCategory(entry) {
+  if (entry.unfinished_date) return {name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR};
   const category = [...(S.data.categories || []),...(S.data.category_catalog || [])].find(item => Number(item.id) === Number(entry.category_id));
   // Shared habits carry their category name and color even outside the personal catalog.
   return {
@@ -395,6 +418,7 @@ function plannerEntryColor(entry) {
 }
 
 function plannerCategoryKey(entry) {
+  if (entry.unfinished_date) return PLANNER_UNFINISHED_CATEGORY;
   return entry.category_id ? String(Number(entry.category_id)) : 'none';
 }
 
@@ -407,7 +431,7 @@ function restorePlannerCategorySelection() {
   if (!S.user) return;
   try {
     const saved = JSON.parse(localStorage.getItem(plannerCategoryStorageKey()) || '[]');
-    if (Array.isArray(saved)) S.plannerHiddenCategories = [...new Set(saved.filter(key => typeof key === 'string' && /^(?:none|[1-9][0-9]*)$/.test(key)))];
+    if (Array.isArray(saved)) S.plannerHiddenCategories = [...new Set(saved.filter(key => typeof key === 'string' && /^(?:none|unfinished|[1-9][0-9]*)$/.test(key)))];
   } catch {}
 }
 
@@ -419,15 +443,16 @@ function savePlannerCategorySelection() {
 function plannerFilterCategories() {
   const categories = new Map();
   // Use the day's unfiltered entries so a deselected category can be enabled again.
-  for (const entry of plannerEntries(S.date)) {
+  for (const entry of plannerSheetEntries(S.date)) {
     const key = plannerCategoryKey(entry);
     if (!categories.has(key)) categories.set(key,plannerEntryCategory(entry));
   }
+  if (S.date === today()) categories.set(PLANNER_UNFINISHED_CATEGORY,{name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR});
   return [...categories].map(([key,category]) => ({key,...category})).sort((a,b) => a.name.localeCompare(b.name,S.language));
 }
 
 function plannerNoteEntries(date) {
-  return plannerEntries(date).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry)));
+  return plannerSheetEntries(date).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry)));
 }
 
 function plannerFlagIcon() {
@@ -472,29 +497,30 @@ function plannerNoteTurn(date, page, pageCount, direction) {
 function plannerNoteSchedule(entry, measure = false) {
   const start = entry.scheduled_time?.slice(0,5) || '', end = entry.end_time?.slice(0,5) || '';
   const hours = start && end ? `${start}–${end}` : start || (end ? `→ ${end}` : '');
-  const summary = hours ? esc(hours) : icon('clock');
+  const summary = entry.unfinished_date ? esc(fmt(entry.unfinished_date,{day:'numeric',month:'short',year:'numeric'})) : hours ? esc(hours) : icon('clock');
   if (measure) return `<span class="planner-note-schedule"><span class="planner-note-time">${summary}</span></span>`;
-  const tooltipId = `planner-schedule-${entry.kind}-${entry.id}`;
+  const tooltipId = `planner-schedule-${plannerEntryKey(entry).replaceAll(':','-')}`;
   const detail = (date,time) => [date ? fmt(date,{day:'numeric',month:'short',year:'numeric'}) : t('planner_no_date'),time || t('planner_untimed')].join(' · ');
   const finish = entry.end_date || end ? detail(entry.end_date,end) : t('planner_no_end');
   return `<span class="planner-note-schedule">
     <button type="button" class="planner-note-time" data-action="planner-schedule-details" aria-label="${esc(t('planner_schedule_details',{name:entry.name}))}" aria-describedby="${tooltipId}">${summary}</button>
-    <span class="planner-note-schedule-tooltip" role="tooltip" id="${tooltipId}"><span><strong>${esc(t('planner_start'))}</strong><span>${esc(detail(entry.start_date,start))}</span></span><span><strong>${esc(t('planner_finish'))}</strong><span>${esc(finish)}</span></span></span>
+    <span class="planner-note-schedule-tooltip" role="tooltip" id="${tooltipId}"><span><strong>${esc(t('planner_start'))}</strong><span>${esc(detail(entry.unfinished_date || entry.start_date,start))}</span></span><span><strong>${esc(t('planner_finish'))}</strong><span>${esc(finish)}</span></span></span>
   </span>`;
 }
 
 function plannerNoteRow(entry, date, lines = 1, measure = false) {
-  const isHabit = entry.kind === 'habit', key = `${entry.kind}:${entry.id}`;
-  const category = plannerEntryCategory(entry), tooltipId = `planner-category-${entry.kind}-${entry.id}`;
+  date = entry.unfinished_date || date;
+  const isHabit = entry.kind === 'habit', key = plannerEntryKey(entry);
+  const category = plannerEntryCategory(entry), tooltipId = `planner-category-${key.replaceAll(':','-')}`;
   const edit = isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit';
   const disabled = date > today() || (isHabit && entry.permission === 'viewer');
-  return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''}" style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
+  return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''}" ${entry.unfinished_date ? 'data-planner-unfinished' : ''} style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
     ${measure ? '<span class="planner-note-check"></span>' : `<button class="planner-note-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress')+': '+entry.name)}" aria-pressed="${entry.completed}" ${disabled ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
     <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t('category'))}" aria-describedby="${tooltipId}">${plannerFlagIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(category.name)}</span>`}</span>
-    ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" title="${esc(t('planner_drag_hint'))}">${esc(entry.name)}</button>`}
+    ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}</button>`}
     ${plannerNoteSchedule(entry,measure)}
     ${activityPriorityFlags(entry,!measure)}
-    ${measure ? '<span class="planner-drag-handle"></span>' : `<button type="button" class="planner-drag-handle" data-planner-drag aria-label="${esc(t('planner_reorder', {name:entry.name}))}" title="${esc(t('planner_drag_hint'))}"><span aria-hidden="true">⠿</span></button>`}
+    ${measure || entry.unfinished_date ? '<span class="planner-drag-handle"></span>' : `<button type="button" class="planner-drag-handle" data-planner-drag aria-label="${esc(t('planner_reorder', {name:entry.name}))}" title="${esc(t('planner_drag_hint'))}"><span aria-hidden="true">⠿</span></button>`}
   </div>`;
 }
 
@@ -581,9 +607,9 @@ class CalendarPage extends PageController {
         $$('.planner-note-schedule').forEach(schedule => schedule.classList.add('is-dismissed'));
       }
       const row = event.target.closest?.('[data-note-entry]');
-      if (row && event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
+      if (row && !row.hasAttribute('data-planner-unfinished') && event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
         event.preventDefault();
-        const entries = plannerNoteEntries(S.date), keys = entries.map(plannerEntryKey), index = keys.indexOf(row.dataset.noteEntry);
+        const entries = plannerNoteEntries(S.date).filter(entry => !entry.unfinished_date), keys = entries.map(plannerEntryKey), index = keys.indexOf(row.dataset.noteEntry);
         const target = keys[index + (event.key === 'ArrowUp' ? -1 : 1)];
         if (target) await this.reorder(row.dataset.noteEntry,target,event.key === 'ArrowDown');
         return;
@@ -638,7 +664,7 @@ class CalendarPage extends PageController {
   startDrag(event) {
     if (S.view !== 'calendar' || S.busy || this.savingOrder || event.button !== 0 || event.isPrimary === false) return;
     const handle = event.target.closest?.('.planner-note-name,[data-planner-drag]'), row = handle?.closest('[data-note-entry]');
-    if (!row || (event.pointerType !== 'mouse' && !handle.matches('[data-planner-drag]'))) return;
+    if (!row || row.hasAttribute('data-planner-unfinished') || (event.pointerType !== 'mouse' && !handle.matches('[data-planner-drag]'))) return;
     this.cancelDrag();
     this.drag = {key:row.dataset.noteEntry, row, note:row.closest('.planner-note'), date:S.date, user:S.user?.id,
       pointerId:event.pointerId, startX:event.clientX, startY:event.clientY};
@@ -683,7 +709,7 @@ class CalendarPage extends PageController {
     }
     const list = $('#planner-note-entries'), rect = list?.getBoundingClientRect();
     if (!rect || x < rect.left-20 || x > rect.right+20 || y < rect.top-12 || y > rect.bottom+12 || arrow) return;
-    const rows = $$('[data-note-entry]',list).filter(row=>row.dataset.noteEntry !== drag.key);
+    const rows = $$('[data-note-entry]:not([data-planner-unfinished])',list).filter(row=>row.dataset.noteEntry !== drag.key);
     const target = rows.find(row=>{const box=row.getBoundingClientRect();return y < box.top+box.height/2;}) || rows.at(-1);
     if (!target) return;
     const box = target.getBoundingClientRect();
