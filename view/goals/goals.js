@@ -70,7 +70,7 @@ function goalCard(goal, progress = false) {
     ${goal.timeframe && goal.timeframe !== 'unspecified' ? `<span class="goal-timeframe">${esc(goalTimeframeLabel(goal))}</span>` : ''}
     ${!progress && goal.target_date ? `<p class="goal-target">${icon('calendar')}${t('goals_target')}: ${esc(fmt(goal.target_date,{dateStyle:'medium'}))}</p>` : ''}
     <div class="goal-counts"><strong>${goal.completed}<span> / ${goal.total}</span></strong><span>${t('goals_tasks_contributed')}</span><b>${goalContributionsLabel(goal.contributions)}</b></div>
-    <div class="goal-track" role="meter" aria-label="${esc(t('goals_tasks_contributed'))}" aria-valuemin="0" aria-valuemax="${goal.total || 1}" aria-valuenow="${goal.completed}"><i style="width:${goal.percent}%"></i></div>
+    <div class="goal-track" data-chart-label="${esc(goal.name)} · ${goal.percent}%" style="--series-color:var(--purple)" role="meter" aria-label="${esc(t('goals_tasks_contributed'))}" aria-valuemin="0" aria-valuemax="${goal.total || 1}" aria-valuenow="${goal.completed}"><i class="chart-hover-fill" style="width:${goal.percent}%"></i></div>
     <details class="goal-activities" ${progress ? 'open' : ''}><summary>${t(progress ? 'goals_completed_tasks' : 'goals_linked_tasks')}</summary>${goalActivityList(goal.activities,progress)}</details>
     ${!progress ? `<button type="button" class="text-btn goal-drag-handle" data-goal-handle="${goal.id}" title="${esc(t('goals_drag_hint'))}" aria-label="${esc(t('goals_reorder')+': '+goal.name)}">${icon('move')}${t('goals_reorder')}</button>` : ''}
   </article>`;

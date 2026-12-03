@@ -3,6 +3,7 @@
 return [
     'styles' => [
         'view/global/base.css',
+        'view/global/chart-hover.css',
         'view/layout/layout.css',
         'view/habits/habits.css',
         'view/global/forms.css',
@@ -32,6 +33,7 @@ return [
     ],
     'scripts' => [
         'view/global/ui.js',
+        'view/global/chart-hover.js',
         'view/global/request.js',
         'view/global/modal.js',
         'view/global/priority.js',

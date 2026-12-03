@@ -1,0 +1,5 @@
+.chart-hover-hit { fill:none; stroke:transparent; stroke-width:18; stroke-linecap:round; stroke-linejoin:round; pointer-events:stroke; }
+[data-chart-label].is-chart-hovered > .chart-hover-line { opacity:1; stroke-width:5; filter:drop-shadow(0 0 4px color-mix(in srgb,var(--series-color) 70%,transparent)); }
+[data-chart-label].is-chart-hovered > .chart-hover-fill { filter:brightness(1.08) drop-shadow(0 0 4px color-mix(in srgb,var(--series-color) 70%,transparent)); }
+.chart-hover-tooltip { position:fixed; inset:auto; margin:0; z-index:50; display:flex; align-items:center; gap:8px; width:max-content; max-width:min(280px,calc(100vw - 16px)); padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); box-shadow:0 4px 16px #302c2426; font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; pointer-events:none; }
+.chart-hover-tooltip::before { content:''; width:9px; height:9px; flex:none; border-radius:50%; background:var(--series-color); }

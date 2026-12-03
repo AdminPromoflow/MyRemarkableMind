@@ -81,7 +81,7 @@
 .life-analysis-chart text { font-family: inherit; font-size: 16px; fill: var(--muted); }
 .life-analysis-chart .life-analysis-gridline { stroke: var(--line); stroke-dasharray: 4 5; }
 .life-analysis-chart .life-analysis-zero { stroke: var(--muted); stroke-width: 1.5; }
-.life-analysis-chart .life-analysis-line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.life-analysis-chart .life-analysis-line { pointer-events: none; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .life-analysis-chart [role="button"] { cursor: pointer; outline: none; }
 .life-analysis-chart [role="button"]:focus-visible circle:last-of-type { stroke: var(--ink); stroke-width: 3; }
 .life-analysis-chart-footnote { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 16px 0 0; }
