@@ -149,7 +149,13 @@ function progressChart(report, state, selected) {
         <div class="progress-gridlines" aria-hidden="true">${[100, 75, 50, 25, 0].map(n => `<i class="${n === 100 ? 'is-target' : ''}"></i>`).join('')}</div>
         ${selectedIndex >= 0 ? `<div class="progress-crosshair" aria-hidden="true" style="left:${100 * (selectedIndex + 0.5) / report.buckets.length}%"></div>` : ''}
         <svg class="progress-line-svg" viewBox="0 0 1000 270" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          ${series.map(category => `<path class="progress-series-line ${state.pointCategory && state.pointCategory !== category.key ? 'is-muted' : ''}" style="--series-color:${category.color}" d="${progressLinePath(category.points)}" fill="none" vector-effect="non-scaling-stroke"/>`).join('')}
+          ${series.map(category => {
+            const path = progressLinePath(category.points);
+            return `<g class="progress-series" data-progress-series="${esc(category.key)}" data-series-name="${esc(category.name)}" style="--series-color:${category.color}">
+              <path class="progress-series-line ${state.pointCategory && state.pointCategory !== category.key ? 'is-muted' : ''}" d="${path}" fill="none" vector-effect="non-scaling-stroke"/>
+              <path class="progress-series-hit" d="${path}" fill="none" vector-effect="non-scaling-stroke"/>
+            </g>`;
+          }).join('')}
         </svg>
         ${series.map(category => category.points.map(point => {
           if (!point) return '';
@@ -161,6 +167,7 @@ function progressChart(report, state, selected) {
       </div>
       <div class="progress-x-axis">${report.buckets.map(bucket => `<button class="progress-x-label ${bucket.key === selected?.key ? 'is-selected' : ''} ${bucket.future ? 'is-future' : ''}" data-action="progress-bucket" data-bucket="${esc(bucket.key)}" aria-pressed="${bucket.key === selected?.key}" aria-controls="progress-detail" aria-label="${esc(bucket.title + (bucket.future ? ': ' + t('progress_future') : ''))}"><span>${esc(bucket.label)}</span>${bucket.subtitle ? `<small>${esc(bucket.subtitle)}</small>` : ''}</button>`).join('')}</div>
     </div></div>
+    <div class="progress-line-tooltip" role="tooltip" hidden></div>
   </div>`;
 }
 
@@ -221,6 +228,12 @@ function progressPage() {
 class ProgressPage extends PageController {
   constructor() {
     super(['progress-period', 'progress-prev', 'progress-next', 'progress-today', 'progress-bucket', 'progress-point', 'progress-series']);
+    for (const type of ['pointerover', 'pointermove']) document.addEventListener(type, event => this.hoverLine(event));
+    document.addEventListener('pointerout', event => {
+      if (this.hoveredSeries && !this.hoveredSeries.contains(event.relatedTarget)) this.clearLineHover();
+    });
+    document.addEventListener('scroll', () => this.clearLineHover(), true);
+    document.defaultView?.addEventListener('resize', () => this.clearLineHover());
     document.addEventListener('change', event => {
       if (S.view !== 'progress' || !['progress-date', 'progress-category'].includes(event.target.id)) return;
       const state = progressState(), el = event.target;
@@ -232,6 +245,7 @@ class ProgressPage extends PageController {
       this.update(`#${el.id}`);
     });
     document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') this.clearLineHover();
       const tab = event.target.closest?.('[role="tab"][data-action="progress-period"]');
       if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
@@ -241,7 +255,37 @@ class ProgressPage extends PageController {
     });
   }
 
+  clearLineHover() {
+    this.hoveredSeries?.classList.remove('is-hovered');
+    if (this.lineTooltip) this.lineTooltip.hidden = true;
+    this.hoveredSeries = null;
+    this.lineTooltip = null;
+  }
+
+  hoverLine(event) {
+    const series = S.view === 'progress' && event.pointerType !== 'touch' ? event.target.closest?.('[data-progress-series]') : null;
+    if (!series) { this.clearLineHover(); return; }
+    if (series !== this.hoveredSeries) {
+      this.clearLineHover();
+      const tooltip = $('.progress-line-tooltip',series.closest('.progress-chart'));
+      if (!tooltip) return;
+      this.hoveredSeries = series;
+      this.lineTooltip = tooltip;
+      series.classList.add('is-hovered');
+      tooltip.textContent = series.dataset.seriesName;
+      tooltip.style.setProperty('--series-color',series.style.getPropertyValue('--series-color'));
+      tooltip.hidden = false;
+    }
+    const tooltip = this.lineTooltip, bounds = tooltip.getBoundingClientRect(), viewport = document.documentElement;
+    const left = Math.max(8,Math.min(event.clientX + 14,viewport.clientWidth - bounds.width - 8));
+    const above = event.clientY - bounds.height - 14;
+    const top = Math.max(8,Math.min(above >= 8 ? above : event.clientY + 18,viewport.clientHeight - bounds.height - 8));
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  }
+
   update(focus) {
+    this.clearLineHover();
     const scroll = $('.progress-chart-scroll')?.scrollLeft || 0;
     const top = window.scrollY;
     render();
