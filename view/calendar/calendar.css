@@ -22,6 +22,7 @@
 .planner-category-scroll:focus-visible { outline:2px solid #747e68; outline-offset:-2px; }
 .planner-category-filter { display:flex; align-items:center; gap:4px; flex:none; max-width:clamp(90px,23cqw,145px); min-height:24px; height:clamp(24px,5.2cqw,32px); padding:2px 7px; border:1px solid transparent; border-radius:6px; color:#74786e; font-size:clamp(10px,1.9cqw,12px); line-height:1.2; }
 .planner-category-filter span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.planner-category-filter[data-category="unfinished"] { max-width:none; }
 .planner-category-filter svg { flex:none; width:17px; height:19px; color:var(--planner-color); }
 .planner-category-filter:hover { background:#f2f3ef; color:#42483b; }
 .planner-category-filter[aria-pressed="true"] { border-color:color-mix(in srgb,var(--planner-color) 60%,#74786e); background:color-mix(in srgb,var(--planner-color) 15%,#fffffe); color:#30382b; font-weight:600; }

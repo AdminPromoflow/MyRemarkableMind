@@ -8,6 +8,12 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## Sin terminar en My day to day — 2 de diciembre de 2026
+
+La categoría **Sin terminar / Not finished** reúne en la hoja de hoy todas las tareas programadas para fechas anteriores que aún no tienen registro de cumplimiento. Conserva sus fechas, categorías y vínculos originales. Se excluyen hábitos, tareas terminadas, fechas futuras y actividades sin fecha de **Pendings**. Completar una tarea desde esta categoría registra la fecha de su ocurrencia y la retira de la agrupación. No requiere migración SQL.
+
+El despliegue Git `49fe910b` quedó completado en `public_html/MyRemarkableMind`. Verificado en Chrome con la sesión de Hostinger de `aleinarossui.com`: la categoría aparece junto a las habituales y la hoja de hoy muestra las seis tareas anteriores sin terminar. La prueba de completar se realizó únicamente en una vista local aislada. Pasaron 53 pruebas JavaScript de calendario, filtros, recurrencias, completado, navegación, prioridades y progreso; se comprobó también la vista a 390 px y ambos idiomas.
+
 ## Grupos de My Life — 30 de noviembre de 2026
 
 **My Life → Nuevo perfil de vida → Grupo**, o **Crear grupo**, crea un grupo con nombre propio. Puede combinar perfiles existentes y nuevos de vínculos, áreas, situaciones, triggers y temas personales. Los nuevos integrantes también aparecen como perfiles individuales en My Life. Ajustes del perfil permite añadir o retirar integrantes; retirarlos conserva sus perfiles y las observaciones anteriores.
