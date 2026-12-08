@@ -36,7 +36,7 @@ class Client:
         self.boot()
 
     def request(self, action, data=None, expected=200, csrf=True):
-        headers = {'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf if csrf else 'invalid'}
+        headers = {} if data is None else {'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf if csrf else 'invalid'}
         request = urllib.request.Request(BASE + '/api.php?action=' + action,
                                          data=None if data is None else json.dumps(data).encode(), headers=headers)
         try:

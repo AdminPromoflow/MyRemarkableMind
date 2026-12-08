@@ -20,8 +20,10 @@ const url = process.env.SESSION_TEST_URL || 'http://127.0.0.1:8783';
     await page.locator('[data-form=login] button[type=submit]').click();
     await page.locator('[data-view=settings]').click();
     const save = async () => {
-      await page.locator('[data-session-settings] button[type=submit]').click();
-      await page.waitForResponse(response => response.url().includes('action=bootstrap'));
+      await Promise.all([
+        page.waitForResponse(response => response.url().includes('action=bootstrap')),
+        page.locator('[data-session-settings] button[type=submit]').click(),
+      ]);
       await page.locator('[data-session-settings] button[type=submit]').waitFor();
     };
     await page.locator('[data-session-mode]').selectOption('always');
@@ -53,6 +55,7 @@ const url = process.env.SESSION_TEST_URL || 'http://127.0.0.1:8783';
     await page.locator('[data-lang=es]').click();
     await page.waitForFunction(() => S.language === 'es');
     await page.setViewportSize({width:390,height:844});
+    await page.waitForTimeout(400);
     await page.screenshot({path:'tests/.runtime/session-settings-mobile.png',fullPage:true});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.setViewportSize({width:1280,height:900});
@@ -69,7 +72,7 @@ const url = process.env.SESSION_TEST_URL || 'http://127.0.0.1:8783';
     await page.waitForTimeout(35000);
     assert.equal(await page.evaluate(() => !!S.user), true);
     console.log('PASS: editing keeps the session open beyond one minute from sign-in.');
-    await page.waitForFunction(() => !S.user, {timeout:40000});
+    await page.waitForFunction(() => !S.user, null, {timeout:40000});
     await page.locator('[data-form=login]').waitFor();
     console.log('PASS: background polling does not prevent automatic logout after one idle minute.');
     // Fresh CSRF from expiry must allow signing straight back in.

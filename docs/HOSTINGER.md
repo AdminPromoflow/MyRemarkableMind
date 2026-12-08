@@ -8,6 +8,10 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## Duración de la sesión — 8 de diciembre de 2026
+
+**Ajustes → Sesión** permite conservar el acceso al cerrar el navegador o elegir 1–10.080 minutos de inactividad. Antes de desplegar este código, aplicar `035_session_preferences.sql` y registrar su checksum mediante el flujo de migraciones. Añade `user_settings.session_timeout_minutes` y `persistent_logins`; mantiene 1.440 minutos como valor inicial. Aplicada y verificada en la base local `mi_rutina`, conservando los registros existentes. Esta actualización de sesión no se ha aplicado a Hostinger desde este trabajo.
+
 ## Sin terminar en My day to day — 2 de diciembre de 2026
 
 La categoría **Sin terminar / Not finished** reúne en la hoja de hoy todas las tareas programadas para fechas anteriores que aún no tienen registro de cumplimiento. Conserva sus fechas, categorías y vínculos originales. Se excluyen hábitos, tareas terminadas, fechas futuras y actividades sin fecha de **Pendings**. Completar una tarea desde esta categoría registra la fecha de su ocurrencia y la retira de la agrupación. No requiere migración SQL.

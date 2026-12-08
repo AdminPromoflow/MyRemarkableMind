@@ -35,6 +35,7 @@
 .calculator-options { position: absolute; right: 20px; top: 58px; z-index: 1; padding: 6px; background: #333336; border: 1px solid #555; border-radius: 12px; box-shadow: 0 10px 30px #0007; }
 .calculator-options button { background: transparent; color: #fff; border: 0; padding: 12px; border-radius: 8px; cursor: pointer; }
 .calculator-status { color: #ccc; margin: 12px 0 0; min-height: 1em; font-size: 12px; }
+.calculator-status:empty { display: none; }
 body[data-calculator="true"] { background: #161618; }
 @media (max-width: 480px) {
   .calculator-screen { background: #050505; }
@@ -46,7 +47,7 @@ body[data-calculator="true"] { background: #161618; }
   .calculator-top { grid-column: 1 / -1; }
   .calculator-display { align-self: center; font-size: 34px; }
   .calculator-display.compact, .calculator-display.small { font-size: 22px; }
-  .calculator-keys { gap: 8px; }
-  .calculator-key { font-size: 24px; }
+  .calculator-keys { gap: 8px; grid-auto-rows: 44px; }
+  .calculator-key { aspect-ratio: auto; font-size: 24px; }
   .calculator-status { grid-column: 1 / -1; }
 }

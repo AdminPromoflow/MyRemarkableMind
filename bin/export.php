@@ -11,7 +11,7 @@ $db->transaction(function() use($db,$tables,&$sql) {
         if(!preg_match('/^[a-z_]+$/D',$table)) throw new RuntimeException('Unexpected table name.');
         $ddl=$db->one("SHOW CREATE TABLE `$table`");
         $sql.="\n".$ddl['Create Table'].";\n";
-        if($table==='rate_limits')continue;
+        if(in_array($table,['rate_limits','persistent_logins'],true))continue;
         $fields=array_values(array_filter($db->all("SHOW COLUMNS FROM `$table`"),fn($c)=>!str_contains($c['Extra'],'GENERATED')));
         $columns=array_column($fields,'Field');
         $quoted=implode(',',array_map(fn($c)=>'`'.$c.'`',$columns));

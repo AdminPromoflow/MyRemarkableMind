@@ -250,11 +250,13 @@ Categoría privada **Ejercicios** → **Mi semana de entrenamiento** → 40 ejer
 
 El importador utiliza identificadores de origen para no duplicar rutinas ni ejercicios. Acepta opcionalmente `completions` por ejercicio, con `date`, `amount` y `note`, y nunca reemplaza registros existentes.
 
-## Pruebas
+## Duración de la sesión
 
 En **Ajustes → Sesión** puedes mantener la sesión iniciada incluso después de cerrar el navegador, o cerrarla tras **1–10.080 minutos de inactividad**. Escribir, pulsar o desplazarte dentro de la app reinicia el contador; las consultas automáticas no lo reinician. La preferencia se guarda por cuenta y se aplica también en otras sesiones. Se conserva el valor inicial de 1.440 minutos hasta que lo cambies. Cerrar sesión, cambiar/restablecer la contraseña o suspender la cuenta invalida los accesos correspondientes; borrar las cookies también requiere volver a entrar.
 
 Requiere **035_session_preferences.sql** mediante `php bin/migrate.php`. Los accesos persistentes se guardan como hashes revocables en `persistent_logins`; no tienen vencimiento por inactividad. La cookie se renueva durante el uso y está sujeta a los límites y limpieza del navegador. Las pruebas de sesión están en `tests/session-preferences.php` y `tests/session-activity.cjs`.
+
+## Pruebas
 
 ```sh
 PHP_BIN=/opt/homebrew/bin/php python3 tests/functional.py

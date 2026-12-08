@@ -92,6 +92,7 @@ final class CalculatorAccess
         $this->db->run('UPDATE users SET auth_version=auth_version+1 WHERE id=?', [$uid]);
         $_SESSION['auth_version']++;
         session_regenerate_id(true);
+        $this->db->run('DELETE FROM rate_limits WHERE bucket=?', [hash('sha256', 'calculator-user:' . $uid)]);
         $this->remember($uid);
     }
 }
