@@ -10,7 +10,9 @@ La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinar
 
 ## Duración de la sesión — 8 de diciembre de 2026
 
-**Ajustes → Sesión** permite conservar el acceso al cerrar el navegador o elegir 1–10.080 minutos de inactividad. Antes de desplegar este código, aplicar `035_session_preferences.sql` y registrar su checksum mediante el flujo de migraciones. Añade `user_settings.session_timeout_minutes` y `persistent_logins`; mantiene 1.440 minutos como valor inicial. Aplicada y verificada en la base local `mi_rutina`, conservando los registros existentes. Esta actualización de sesión no se ha aplicado a Hostinger desde este trabajo.
+**Ajustes → Sesión** permite conservar el acceso al cerrar el navegador o elegir 1–10.080 minutos de inactividad. Antes de desplegar este código, aplicar `035_session_preferences.sql` y registrar su checksum mediante el flujo de migraciones. Añade `user_settings.session_timeout_minutes` y `persistent_logins`; mantiene 1.440 minutos como valor inicial. Aplicada y verificada en la base local `mi_rutina` y en `u348170507_habits` de Hostinger, conservando los registros existentes.
+
+El 8 de diciembre se corrigió `error_database` en producción: el código de sesiones ya estaba desplegado, pero faltaban las migraciones **034_calculator_access.sql** y **035_session_preferences.sql**. Se aplicaron mediante phpMyAdmin desde Chrome y se registraron sus checksums SHA-256: `29d7bc9f8fe0d5151469d6bce5c6857c6e69e94e5cd190730f118ed66e5cbf20` y `b240c47992bb603291ff26f676f6abdbea61ff578b658011dcf3c294f84a54e1`, respectivamente. Se verificaron las tres tablas nuevas, sus tres claves foráneas, la columna con valor inicial 1440 y la restricción `session_timeout_range`. Antes y después se conservaron 2 usuarios, 57 hábitos, 26 diagramas y 161 nodos. En la sesión existente de Safari se abrió cada uno de los seis accesos del Home y se confirmó que recargar vuelve a mostrar el Home sin el error. Esta reparación no publicó archivos ni modificó contenidos de usuario.
 
 ## Sin terminar en My day to day — 2 de diciembre de 2026
 

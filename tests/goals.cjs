@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({Intl,Date});
-vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\nthis.api={S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder};',context);
-const {S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder} = context.api;
+vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\nthis.api={S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder,goalFolderOptions};',context);
+const {S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder,goalFolderOptions} = context.api;
 function fixture() {
   S.data = {today:'2026-11-27',goals:{items:[{id:1,name:'Health',status:'active'},{id:2,name:'Learning',status:'completed'}],links:[]},habits:[],completions:[],calendar:{tasks:[],completions:[]},mindspace:{items:[]}};
   return S.data;
@@ -74,4 +74,28 @@ test('goal directory opens folders, isolates their contents and falls back safel
   assert.ok(html.includes('data-id="0" data-goal-folder=""'));
   S.user={id:6};assert.equal(goalCurrentFolder(),null);
   S.user={id:5};data.goals.folders=[];assert.equal(goalCurrentFolder(),null);
+});
+
+test('nested folders show only immediate children, link ancestors and disambiguate destinations',()=>{
+  const data=fixture();S.user={id:5};S.goalFolder=null;
+  data.goals.folders=[{id:9,name:'<Health>'},{id:10,name:'Exercise',parent_id:9},{id:11,name:'Weekly',parent_id:10},{id:12,name:'Exercise'}];
+  data.goals.items[0].folder_id=11;
+  let html=goalsPage();
+  assert.ok(html.includes('data-goal-folder-id="9"'));
+  assert.ok(html.includes('data-goal-folder-id="12"'));
+  assert.ok(!html.includes('data-goal-folder-id="10"'));
+  S.goalFolder={user:5,id:9};html=goalsPage();
+  assert.ok(html.includes('data-goal-folder-id="10"'));
+  assert.ok(!html.includes('data-goal-folder-id="11"'));
+  assert.ok(!html.includes('data-goal-folder-id="12"'));
+  assert.ok(html.includes('data-action="goal-folder-new"'));
+  assert.ok(!html.includes('goals_folder_empty'),'A folder containing subfolders is not empty');
+  S.goalFolder.id=11;html=goalsPage();
+  assert.ok(html.includes('data-id="9" data-goal-folder="9">&lt;Health&gt;</button>'));
+  assert.ok(html.includes('data-id="10" data-goal-folder="10">Exercise</button>'));
+  assert.ok(html.includes('data-goal-id="1"'));
+  assert.ok(!html.includes('data-goal-id="2"'));
+  assert.deepEqual(JSON.parse(JSON.stringify(goalFolderOptions())),[[9,'<Health>'],[10,'<Health> / Exercise'],[11,'<Health> / Exercise / Weekly'],[12,'Exercise']]);
+  assert.deepEqual(Array.from(goalFolderOptions(9),entry=>entry[0]),[12],'Moving a folder excludes itself and descendants');
+  assert.deepEqual(Array.from(goalFolderOptions(10),entry=>entry[0]),[9,12],'Ancestors remain valid destinations');
 });

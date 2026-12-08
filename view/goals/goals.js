@@ -169,6 +169,7 @@ function goalForm(goal = null, picker = null) {
 
 function goalFolderForm(folder = null) {
   openModal(folder ? 'goals_edit_folder' : 'goals_new_folder',`<form data-form="saveGoalFolder">${folder ? `<input type="hidden" name="id" value="${folder.id}">` : ''}${field('name','goals_folder_name','text',folder?.name || '',{required:true,maxlength:190})}${selectField('parent_id','goals_parent_folder',[['',t('goals_folder_root')],...goalFolderOptions(folder?.id)],folder ? folder.parent_id || '' : goalCurrentFolder()?.id || '')}${formFooter('save',folder ? `<button type="button" class="text-btn danger" data-action="goal-folder-delete" data-id="${folder.id}">${t('delete')}</button>` : '')}</form>`);
+  $('#modal form').elements.parent_id.setAttribute('aria-label',t('goals_parent_folder'));
 }
 
 class GoalsPage extends PageController {
@@ -324,9 +325,12 @@ class GoalsPage extends PageController {
     if (action === 'goal-folder-new') return goalFolderForm();
     const folder = S.data.goals?.folders?.find(folder => Number(folder.id) === id);
     if (action === 'goal-folder-edit' && folder) return goalFolderForm(folder);
-    if (action === 'goal-folder-delete' && folder) return confirmAction('goals_folder_delete_confirm',() => {
+    if (action === 'goal-folder-delete' && folder) return confirmAction('goals_folder_delete_confirm',async () => {
+      const user = S.user?.id;
+      await api('deleteGoalFolder',{id});
+      if (S.user?.id !== user) return;
       if (goalCurrentFolder()?.id === folder.id) S.goalFolder = {user:S.user?.id,id:Number(folder.parent_id) || 0};
-      return mutate('deleteGoalFolder',{id});
+      await refresh(); closeModal(); toast(t('saved'));
     });
     const goal = S.data.goals?.items.find(goal => Number(goal.id) === id);
     if (action === 'goal-edit' && goal) return goalForm(goal);

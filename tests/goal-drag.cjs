@@ -98,3 +98,14 @@ test('folder keyboard reordering accepts horizontal arrows without opening a fol
   f.events.keydown({target:handle,altKey:true,key:'ArrowRight',preventDefault(){}});
   assert.deepEqual(f.folderMoves,[[9,7],[9,null]]);
 });
+
+test('folder keyboard reordering stays within the current parent',()=>{
+  const f=fixture();
+  f.S.data={goals:{items:[],folders:[{id:3},{id:7,parent_id:3},{id:4},{id:9,parent_id:3},{id:10,parent_id:3},{id:11,parent_id:4}]}};
+  const handle={dataset:{goalFolderHandle:'9'},closest:selector=>selector==='[data-goal-folder-handle]'?handle:null};
+  f.events.keydown({target:handle,altKey:true,key:'ArrowLeft',preventDefault(){}});
+  f.events.keydown({target:handle,altKey:true,key:'ArrowRight',preventDefault(){}});
+  handle.dataset.goalFolderHandle='7';
+  f.events.keydown({target:handle,altKey:true,key:'ArrowLeft',preventDefault(){}});
+  assert.deepEqual(f.folderMoves,[[9,7],[9,null]]);
+});
