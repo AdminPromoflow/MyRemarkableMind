@@ -74,8 +74,8 @@ function calculatorSettingsForm() {
       ${checkbox('calculator_enabled', 'calculator_enable', enabled)}
       <div data-calculator-fields${enabled ? '' : ' hidden'}>
         <div class="form-grid">
-          ${field('calculator_code', enabled ? 'calculator_new_code' : 'calculator_code', 'password', '', { ...codeAttrs, disabled: !enabled })}
-          ${field('confirm_calculator_code', 'calculator_confirm_code', 'password', '', { ...codeAttrs, disabled: !enabled })}
+          ${field('calculator_code', enabled ? 'calculator_new_code' : 'calculator_code', 'password', '', { ...codeAttrs, ...(!enabled ? { disabled: true } : {}) })}
+          ${field('confirm_calculator_code', 'calculator_confirm_code', 'password', '', { ...codeAttrs, ...(!enabled ? { disabled: true } : {}) })}
         </div>
         <p class="field-help">${t(enabled ? 'calculator_change_hint' : 'calculator_code_hint')}</p>
       </div>

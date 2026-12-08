@@ -2,6 +2,7 @@
 declare(strict_types=1);
 return [
     ...require __DIR__.'/life-es.php',
+    ...require __DIR__.'/calculator-es.php',
     'session_heading' => 'Sesión',
     'session_hint' => 'Elige cuánto tiempo quieres mantener tu sesión abierta.',
     'session_mode' => 'Duración de la sesión',

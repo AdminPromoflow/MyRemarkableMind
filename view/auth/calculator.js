@@ -106,8 +106,7 @@ class CalculatorPage extends PageController {
     this.pending = false;
     document.addEventListener('keydown', event => {
       if (!showCalculator() || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea, select')) return;
-      // Native button activation handles Enter/Space when a key has focus.
-      if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('button')) return;
+      if (event.key === 'Enter' && event.target.closest('button:not(.calculator-key)')) return;
       const key = { Enter: '=', Escape: 'clear', Backspace: 'backspace', Delete: 'clear', ',': '.' }[event.key] || event.key;
       if (!/^[0-9.+*/%=-]$/.test(key) && !['clear', 'backspace'].includes(key)) return;
       event.preventDefault();
@@ -168,6 +167,8 @@ class CalculatorPage extends PageController {
       return;
     }
     S.calculatorBypass = action === 'calculator-login';
+    S.setupToken = null;
+    S.resetToken = null;
     S.authMode = 'login';
     this.reset();
     render();
