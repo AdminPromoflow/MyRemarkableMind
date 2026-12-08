@@ -4,8 +4,22 @@
 } ?>
 <template id="view-home-spaces">
   <section class="home-page home-spaces-page">
-    <div class="page-heading home-heading"><h1>{{heading}}</h1></div>
-    {{spaces}}
+    <div class="page-heading home-heading">
+      <div><h1>{{heading}}</h1><p>{{intro}}</p></div>
+    </div>
+    <div class="home-sections">{{sections}}</div>
+  </section>
+</template>
+
+<template id="view-home-section">
+  <section class="home-section home-section-{{view}} {{featured}}" aria-labelledby="home-section-{{view}}">
+    <div class="home-section-icon">{{icon}}</div>
+    <h2 id="home-section-{{view}}">{{title}}</h2>
+    <p class="home-section-description">{{description}}</p>
+    {{content}}
+    <button type="button" class="home-section-open" data-view="{{view}}" aria-label="{{openLabel}}">
+      <span>{{openText}}</span>{{arrow}}
+    </button>
   </section>
 </template>
 

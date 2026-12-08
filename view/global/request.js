@@ -30,7 +30,7 @@ class AjaxRequest {
         method: body === null ? 'GET' : 'POST',
         credentials: 'same-origin',
         headers:
-          body === null ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': S.csrf },
+          { ...sessionActivity.headers(), ...(body === null ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': S.csrf }) },
         body: body === null ? undefined : JSON.stringify(body),
       });
     } catch {
@@ -42,17 +42,29 @@ class AjaxRequest {
     } catch {
       throw new Error(t('error_server'));
     }
+    if (data.csrf) S.csrf = data.csrf;
     if (!response.ok || !data.ok) {
       const error = new Error(t(data.error || 'error_server'));
       error.key = data.error;
       error.status = response.status;
       if (response.status === 401 && S.user) {
+        sessionActivity.update(null);
         S.user = null;
+        S.data = null;
+        S.admin = null;
+        S.mode = 'personal';
+        S.sharedWorkspace = null;
+        S.ownedWorkspace = null;
+        closeModal();
         pageControllers.home.reset();
+        pageControllers.life.reset();
+        pageControllers.lifeAnalysis.reset();
         render();
+        toast(t('session_expired'), true);
       }
       throw error;
     }
+    sessionActivity.update(data.session);
     return data.result;
   }
 }

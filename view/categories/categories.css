@@ -1,3 +1,8 @@
+.session-settings { margin: 22px 0; padding: 22px; }
+.session-settings h2 { margin: 0 0 8px; }
+.session-settings > p { color: var(--muted); }
+.session-settings [hidden] { display: none; }
+
 .category-section {
   margin-top: 31px;
 }

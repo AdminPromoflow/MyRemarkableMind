@@ -304,6 +304,10 @@ document.addEventListener('submit', async (event) => {
       S.passwordReset = true;
       await bootstrap();
     } else if (action === 'settings') {
+      if (form.hasAttribute('data-session-settings')) {
+        d.session_timeout_minutes = d.session_mode === 'always' ? 0 : Number(d.session_timeout_minutes);
+        delete d.session_mode;
+      }
       await api(action, d);
       await bootstrap();
       toast(t('saved'));

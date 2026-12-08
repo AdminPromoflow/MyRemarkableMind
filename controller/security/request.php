@@ -8,6 +8,7 @@ final class Request
     private const PUBLIC_ACTIONS = [
         'bootstrap',
         'login',
+        'calculatorLogin',
         'register',
         'setup',
         'forgotPassword',
@@ -57,7 +58,7 @@ final class Request
             if ($action === 'requestCategory') {
                 $auth->rate('request:' . $user['id'], 10, 3600);
             }
-            if ($action === 'password') {
+            if (in_array($action, ['password', 'calculatorSettings'], true)) {
                 $auth->rate('password:' . $user['id'], 8, 3600);
             }
 
@@ -87,7 +88,7 @@ final class Request
                     : $operation();
             if ($result instanceof LibraryDownload) { $result->send(); return; }
             echo json_encode(
-                ['ok' => true, 'result' => $result],
+                ['ok' => true, 'result' => $result, 'session' => Auth::sessionState(), 'csrf' => $_SESSION['csrf']],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
             );
         } catch (AppError $error) {
@@ -145,6 +146,6 @@ final class Request
     private static function error(string $key, int $status): void
     {
         http_response_code($status);
-        echo json_encode(['ok' => false, 'error' => $key]);
+        echo json_encode(['ok' => false, 'error' => $key, 'csrf' => $_SESSION['csrf'] ?? null]);
     }
 }

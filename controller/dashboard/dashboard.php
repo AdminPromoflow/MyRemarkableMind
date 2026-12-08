@@ -39,6 +39,7 @@ final class DashboardController
                 'es' => require PROJECT_ROOT . '/translations/es.php',
             ],
             'csrf' => $_SESSION['csrf'],
+            'calculator_mode' => (bool) (new CalculatorAccess($this->db))->device(),
             'registration_enabled' =>
                 ($this->db->one(
                     "SELECT setting_value FROM platform_settings WHERE setting_key='registration_enabled'",

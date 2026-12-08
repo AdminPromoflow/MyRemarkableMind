@@ -222,10 +222,30 @@ class MindSpace extends PageController {
   contextAttributes(target, id) { return `data-ms-context="${target}" data-ms-context-id="${id}"`; }
   homeList() {
     const spaces = this.spaces();
+    const spaceList = spaces.length ? `<ul class="home-space-list">${spaces.map(space => `<li><button type="button" data-action="ms-space-open" data-space="${space.id}" ${this.contextAttributes('space', space.id)}>${this.kindIcon('folder')}<span>${esc(space.name)}</span>${icon('chevron')}</button></li>`).join('')}</ul>`
+      : `<p class="home-spaces-empty">${esc(t('ms_no_spaces'))}</p>`;
+    const sections = [
+      {view:'calendar', title:'home_calendar_title', icon:'calendar', featured:true},
+      {view:'goals', title:'goals', icon:'goals', featured:true},
+      {view:'progress', title:'home_progress_title', icon:'progress', featured:true},
+      {view:'mindspaces', title:'ms_main_spaces', icon:'overview', content:spaceList},
+      {view:'life', title:'life', icon:'heart'},
+      {view:'sharing', title:'sharing', icon:'sharing'},
+    ];
     return renderTemplate('home-spaces', {
-      heading:esc(t('ms_main_spaces')),
-      spaces:spaces.length ? `<ul class="home-space-list">${spaces.map(space => `<li><button type="button" data-action="ms-space-open" data-space="${space.id}" ${this.contextAttributes('space', space.id)}>${this.kindIcon('folder')}<span>${esc(space.name)}</span>${icon('chevron')}</button></li>`).join('')}</ul>`
-        : `<p class="muted">${esc(t('ms_no_spaces'))}</p>`,
+      heading:esc(t('home')),
+      intro:esc(t('home_intro')),
+      sections:sections.map(section => renderTemplate('home-section', {
+        view:section.view,
+        featured:section.featured ? 'is-featured' : '',
+        icon:icon(section.icon),
+        title:esc(t(section.title)),
+        description:esc(t(`home_${section.view}_description`)),
+        content:section.content || '',
+        openText:esc(t(section.view === 'mindspaces' ? 'home_all_spaces' : 'home_open')),
+        openLabel:esc(t('home_open_section', {name:t(section.title)})),
+        arrow:icon('chevron'),
+      })).join(''),
     });
   }
   directory() {

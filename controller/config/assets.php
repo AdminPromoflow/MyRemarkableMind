@@ -35,6 +35,7 @@ return [
         'view/global/ui.js',
         'view/global/chart-hover.js',
         'view/global/request.js',
+        'view/global/session.js',
         'view/global/modal.js',
         'view/global/priority.js',
         'view/auth/auth.js',

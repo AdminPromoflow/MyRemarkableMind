@@ -609,17 +609,23 @@ test('switching spaces saves the open document and preserves the other spaces in
   assert.equal(params.get('space'),'100'); assert.equal(params.get('folder'),'0'); assert.equal(params.has('item'),false);
   assert.equal(state.data.mindspace.items.length,6); assert.equal(state.data.mindspace.items.find(i=>i.id===6).content.text,'new work');
 });
-test('Home lists only spaces without selecting a document or showing its contents',()=>{
+test('Home offers six sections and direct space access without selecting or exposing documents',()=>{
   const {space,context,state}=multiple('http://localhost/');
-  context.renderTemplate=(name,values)=>values;
+  const templates=fs.readFileSync('view/home/home.php','utf8');
+  context.renderTemplate=(name,values)=>templates.match(new RegExp(`<template id="view-${name}">([\\s\\S]*?)</template>`))[1]
+    .replace(/\{\{(\w+)\}\}/g,(_,key)=>values[key] ?? '');
   space.active=null;
-  const html=space.homeList().spaces;
+  const html=space.homeList();
+  assert.deepEqual([...html.matchAll(/data-view="([^"]+)"/g)].map(match=>match[1]),
+    ['calendar','goals','progress','mindspaces','life','sharing']);
+  assert.deepEqual([...html.matchAll(/home-section-(\w+) is-featured/g)].map(match=>match[1]),
+    ['calendar','goals','progress']);
   assert.equal((html.match(/data-action="ms-space-open"/g)||[]).length,2);
   assert.match(html,/>MindSpace<\/span>/); assert.match(html,/>Work<\/span>/);
   assert.doesNotMatch(html,/Note|Map|Parent|Work folder|ms-entry-menu|ms-new/);
   assert.equal(space.active,null);
   state.data.mindspace.spaces=[];
-  assert.match(space.homeList().spaces,/ms_no_spaces/);
+  assert.match(space.homeList(),/ms_no_spaces/);
 });
 
 

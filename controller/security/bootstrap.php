@@ -31,6 +31,7 @@ spl_autoload_register(static function (string $class): void {
         'DashboardModel' => 'model/dashboard/dashboard.php',
         'DB' => 'controller/config/database.php',
         'Auth' => 'model/users/auth.php',
+        'CalculatorAccess' => 'model/users/calculator.php',
         'Validate' => 'controller/security/validation.php',
         'AppError' => 'controller/security/error.php',
         'Mailer' => 'controller/emails/mailer.php',
@@ -103,7 +104,9 @@ function beginSession(): void
     }
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
-    ini_set('session.gc_maxlifetime', '86400');
+    // Timed sessions support up to one week; unlimited sessions can also be
+    // restored from their revocable, database-backed login token.
+    ini_set('session.gc_maxlifetime', '604800');
     session_save_path($path);
     session_name('mi_rutina_session');
     session_set_cookie_params([

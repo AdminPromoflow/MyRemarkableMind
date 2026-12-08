@@ -10,7 +10,7 @@ El proyecto sigue la separación de vistas, controladores, seguridad y modelos d
 index.php                         Entrada de la aplicación
 view/
   layout/                         Documento HTML, navegación y marco de la aplicación
-  home/                           Lista de espacios en Inicio y editor de diagramas
+  home/                           Accesos a secciones en Inicio y editor de diagramas
   mindspace/                      Pestañas, carpetas y editores de documentos
   habits/                         Hábitos y sus formularios
   categories/                     Categorías y suscripciones
@@ -60,7 +60,7 @@ Los constructores JavaScript registran las acciones una sola vez. Los eventos co
 
 ## MindSpace
 
-Inicio muestra únicamente la lista de espacios principales; pulsar un nombre abre su carpeta raíz. **All main spaces** (Todos los espacios principales) es un ítem independiente del menú lateral, al mismo nivel que Inicio, y abre el explorador completo en el área central. Su flecha despliega o contrae el árbol de espacios, carpetas, subcarpetas y documentos en la barra lateral, sin cerrar el editor; el estado se recuerda por cuenta. Pulsar el nombre también despliega ese árbol. Dentro de cada espacio, los documentos se reúnen en un contenedor con pestañas y un botón **+**. Permite crear diagramas, hojas de cálculo, tableros **Kanban - Scrum**, espacios de hábitos y notas. Los diagramas existentes se incorporan mediante referencias a sus identificadores originales; sus nodos y enlaces se conservan.
+Inicio reúne seis secciones compactas: **My Day Today**, **My Goals** y **My Progress**, destacadas en la primera fila, seguidas de **Main spaces**, **My Life** y **Sharing & collaboration**. Cada una tiene un acceso directo a su pantalla; los textos se adaptan al idioma y las tarjetas al tema claro u oscuro y al ancho de pantalla. Main spaces conserva una lista desplazable de espacios principales: pulsar un nombre abre su carpeta raíz y **Ver todos los espacios** abre el explorador completo. **All main spaces** (Todos los espacios principales) es un ítem independiente del menú lateral, al mismo nivel que Inicio, y abre el explorador completo en el área central. Su flecha despliega o contrae el árbol de espacios, carpetas, subcarpetas y documentos en la barra lateral, sin cerrar el editor; el estado se recuerda por cuenta. Pulsar el nombre también despliega ese árbol. Dentro de cada espacio, los documentos se reúnen en un contenedor con pestañas y un botón **+**. Permite crear diagramas, hojas de cálculo, tableros **Kanban - Scrum**, espacios de hábitos y notas. Los diagramas existentes se incorporan mediante referencias a sus identificadores originales; sus nodos y enlaces se conservan.
 
 En el área de trabajo, un doble clic sobre el título de MindSpace o el nombre de la carpeta/documento activa la edición en el mismo lugar y selecciona todo el texto. **Enter** o un clic fuera guarda; **Escape** cancela. Un clic simple mantiene el título como texto. Los cambios actualizan las pestañas y la barra lateral y respetan los permisos de edición.
 
