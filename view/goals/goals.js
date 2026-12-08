@@ -96,19 +96,36 @@ function goalCurrentFolder() {
   return S.data.goals?.folders?.find(folder => Number(folder.id) === S.goalFolder.id) || null;
 }
 
+function goalFolderTrail(folder) {
+  const folders = new Map((S.data.goals?.folders || []).map(item => [Number(item.id),item])), trail = [], seen = new Set();
+  while (folder && !seen.has(Number(folder.id))) {
+    seen.add(Number(folder.id)); trail.unshift(folder);
+    folder = folders.get(Number(folder.parent_id));
+  }
+  return trail;
+}
+
+function goalFolderOptions(exclude = null) {
+  return (S.data.goals?.folders || []).flatMap(folder => {
+    const trail = goalFolderTrail(folder);
+    return exclude && trail.some(item => Number(item.id) === Number(exclude)) ? [] : [[folder.id,trail.map(item => item.name).join(' / ')]];
+  });
+}
+
 function goalsPage() {
-  const goals = goalsReport(), current = goalCurrentFolder(), folders = S.data.goals?.folders || [];
+  const goals = goalsReport(), current = goalCurrentFolder(), allFolders = S.data.goals?.folders || [];
+  const folders = allFolders.filter(folder => Number(folder.parent_id || 0) === Number(current?.id || 0));
   const items = goals.filter(goal => Number(goal.folder_id || 0) === Number(current?.id || 0));
   const counted = current ? items : goals;
-  return `${heading(current ? esc(current.name) : t('goals'),t('goals_intro'),`<div class="goals-toolbar">${current ? `<button class="btn secondary" data-action="goal-folder-edit" data-id="${current.id}">${t('goals_edit_folder')}</button>` : button('goals_new_folder','goal-folder-new','secondary')}${button('goals_new','goal-new','primary')}</div>`)}
+  return `${heading(current ? esc(current.name) : t('goals'),t('goals_intro'),`<div class="goals-toolbar">${current ? `<button class="btn secondary" data-action="goal-folder-edit" data-id="${current.id}">${t('goals_edit_folder')}</button>` : ''}${button('goals_new_folder','goal-folder-new','secondary')}${button('goals_new','goal-new','primary')}</div>`)}
     <div class="goal-summary"><strong>${counted.length}</strong><span>${t(current ? 'goals_folder_total' : 'goals_total')}</span><span>${goalAchievedLabel(counted.filter(goal => goal.status === 'completed').length)}</span></div>
     <p class="goals-method">${t('goals_method')}</p>
     <div class="goal-folders">
-      <nav class="mindspace-folder-path goal-folder-path" aria-label="${esc(t('goals_folder_path'))}"><button type="button" data-action="goal-folder-open" data-id="0" data-goal-folder="" ${current ? '' : 'aria-current="page"'}>${icon('folder')}${t('goals')}</button>${current ? `<span aria-hidden="true">/</span><span aria-current="page" tabindex="-1">${esc(current.name)}</span>` : ''}</nav>
+      <nav class="mindspace-folder-path goal-folder-path" aria-label="${esc(t('goals_folder_path'))}"><button type="button" data-action="goal-folder-open" data-id="0" data-goal-folder="" ${current ? '' : 'aria-current="page"'}>${icon('folder')}${t('goals')}</button>${goalFolderTrail(current).map(folder => `<span aria-hidden="true">/</span>${Number(folder.id) === Number(current.id) ? `<span aria-current="page" tabindex="-1">${esc(folder.name)}</span>` : `<button type="button" data-action="goal-folder-open" data-id="${folder.id}" data-goal-folder="${folder.id}">${esc(folder.name)}</button>`}`).join('')}</nav>
       <p class="field-help">${t(current ? 'goals_folder_drag_hint' : 'goals_directory_hint')}</p>
       <div class="goal-directory" data-goal-folder="${current?.id || ''}">
-        ${!current && folders.length ? `<div class="ms-file-grid goal-folder-grid">${folders.map(folder => `<article class="goal-folder-tile" data-goal-folder="${folder.id}" data-goal-folder-id="${folder.id}"><button type="button" class="ms-file goal-folder-open" data-action="goal-folder-open" data-id="${folder.id}" aria-label="${esc(t('goals_open_folder',{name:folder.name}))}">${icon('folder')}<strong>${esc(folder.name)}</strong><small>${goalFolderCount(goals.filter(goal => Number(goal.folder_id) === Number(folder.id)).length)}</small></button><button type="button" class="icon-btn goal-folder-edit" data-action="goal-folder-edit" data-id="${folder.id}" aria-label="${esc(t('edit')+': '+folder.name)}">${icon('edit')}</button><button type="button" class="icon-btn goal-folder-handle" data-goal-folder-handle="${folder.id}" aria-label="${esc(t('goals_reorder_folder')+': '+folder.name)}" title="${esc(t('goals_folder_order_hint'))}">${icon('move')}</button></article>`).join('')}</div>` : ''}
-        <div class="goals-grid">${items.map(goal => goalCard(goal)).join('') || `<div class="goal-folder-empty">${icon(current ? 'folder' : 'goals')}<p>${t(current ? 'goals_folder_empty' : 'goals_root_empty')}</p>${button('goals_new','goal-new','secondary')}</div>`}</div>
+        ${folders.length ? `<div class="ms-file-grid goal-folder-grid">${folders.map(folder => { const children = allFolders.filter(child => Number(child.parent_id) === Number(folder.id)).length; return `<article class="goal-folder-tile" data-goal-folder="${folder.id}" data-goal-folder-id="${folder.id}"><button type="button" class="ms-file goal-folder-open" data-action="goal-folder-open" data-id="${folder.id}" aria-label="${esc(t('goals_open_folder',{name:folder.name}))}">${icon('folder')}<strong>${esc(folder.name)}</strong><small>${goalFolderCount(goals.filter(goal => Number(goal.folder_id) === Number(folder.id)).length)}${children ? ` · ${t(children === 1 ? 'goals_subfolder_one' : 'goals_subfolder_count',{count:children})}` : ''}</small></button><button type="button" class="icon-btn goal-folder-edit" data-action="goal-folder-edit" data-id="${folder.id}" aria-label="${esc(t('edit')+': '+folder.name)}">${icon('edit')}</button><button type="button" class="icon-btn goal-folder-handle" data-goal-folder-handle="${folder.id}" aria-label="${esc(t('goals_reorder_folder')+': '+folder.name)}" title="${esc(t('goals_folder_order_hint'))}">${icon('move')}</button></article>`; }).join('')}</div>` : ''}
+        <div class="goals-grid">${items.map(goal => goalCard(goal)).join('') || (folders.length ? '' : `<div class="goal-folder-empty">${icon(current ? 'folder' : 'goals')}<p>${t(current ? 'goals_folder_empty' : 'goals_root_empty')}</p>${button('goals_new','goal-new','secondary')}</div>`)}</div>
       </div>
     </div>`;
 }
@@ -120,7 +137,7 @@ function goalTimeframeLabel(goal) {
 function goalForm(goal = null, picker = null) {
   if (picker) suspendModal();
   openModal(goal ? 'goals_edit' : 'goals_new',`<form data-form="saveGoal">${goal ? `<input type="hidden" name="id" value="${goal.id}">` : ''}${field('name','goals_name','text',goal?.name || '',{required:true,maxlength:190})}${textarea('description','description',goal?.description || '')}
-    <div class="form-grid">${selectField('timeframe','goals_timeframe',['unspecified','daily','weekly','monthly','yearly','decade','custom'].map(value => [value,t('goals_time_'+value)]),goal?.timeframe || 'unspecified')}${selectField('folder_id','goals_folder',[['',t('goals_unfiled')],...(S.data.goals?.folders || []).map(folder => [folder.id,folder.name])],goal ? goal.folder_id || '' : picker ? '' : goalCurrentFolder()?.id || '')}</div>
+    <div class="form-grid">${selectField('timeframe','goals_timeframe',['unspecified','daily','weekly','monthly','yearly','decade','custom'].map(value => [value,t('goals_time_'+value)]),goal?.timeframe || 'unspecified')}${selectField('folder_id','goals_folder',[['',t('goals_unfiled')],...goalFolderOptions()],goal ? goal.folder_id || '' : picker ? '' : goalCurrentFolder()?.id || '')}</div>
     <div class="form-grid" data-goal-duration>${field('duration_amount','goals_duration','number',goal?.duration_amount || 1,{min:1,max:10000,step:1})}${selectField('duration_unit','goals_duration_unit',['days','weeks','months','years'].map(unit => [unit,t('goals_unit_'+unit)]),goal?.duration_unit || 'weeks')}</div>
     <p class="field-help">${t('goals_time_hint')}</p>${activityPriorityFields(goal || {})}<div class="form-grid">${field('target_date','goals_target','date',goal?.target_date || '')}${selectField('status','status',[['active',t('goals_active')],['completed',t('goals_achieved')]],goal?.status || 'active')}</div><p class="field-help">${t('goals_status_hint')}</p>${formFooter('save',goal ? `<button type="button" class="text-btn danger" data-action="goal-delete" data-id="${goal.id}">${icon('trash')}${t('delete')}</button>` : '')}</form>`);
   const form = $('#modal form');
@@ -151,7 +168,7 @@ function goalForm(goal = null, picker = null) {
 }
 
 function goalFolderForm(folder = null) {
-  openModal(folder ? 'goals_edit_folder' : 'goals_new_folder',`<form data-form="saveGoalFolder">${folder ? `<input type="hidden" name="id" value="${folder.id}">` : ''}${field('name','goals_folder_name','text',folder?.name || '',{required:true,maxlength:190})}${formFooter('save',folder ? `<button type="button" class="text-btn danger" data-action="goal-folder-delete" data-id="${folder.id}">${t('delete')}</button>` : '')}</form>`);
+  openModal(folder ? 'goals_edit_folder' : 'goals_new_folder',`<form data-form="saveGoalFolder">${folder ? `<input type="hidden" name="id" value="${folder.id}">` : ''}${field('name','goals_folder_name','text',folder?.name || '',{required:true,maxlength:190})}${selectField('parent_id','goals_parent_folder',[['',t('goals_folder_root')],...goalFolderOptions(folder?.id)],folder ? folder.parent_id || '' : goalCurrentFolder()?.id || '')}${formFooter('save',folder ? `<button type="button" class="text-btn danger" data-action="goal-folder-delete" data-id="${folder.id}">${t('delete')}</button>` : '')}</form>`);
 }
 
 class GoalsPage extends PageController {
@@ -183,7 +200,9 @@ class GoalsPage extends PageController {
       if (!handle || !event.altKey || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return;
       event.preventDefault();
       const id = Number(folderHandle ? handle.dataset.goalFolderHandle : handle.dataset.goalHandle), goal = S.data.goals.items.find(item => Number(item.id) === id);
-      const siblings = folderHandle ? S.data.goals.folders : S.data.goals.items.filter(item => Number(item.folder_id || 0) === Number(goal.folder_id || 0));
+      const folder = folderHandle ? S.data.goals.folders.find(item => Number(item.id) === id) : null;
+      if (folderHandle ? !folder : !goal) return;
+      const siblings = folderHandle ? S.data.goals.folders.filter(item => Number(item.parent_id || 0) === Number(folder.parent_id || 0)) : S.data.goals.items.filter(item => Number(item.folder_id || 0) === Number(goal.folder_id || 0));
       const index = siblings.findIndex(item => Number(item.id) === id), up = ['ArrowUp','ArrowLeft'].includes(event.key);
       if (up && index === 0 || !up && index === siblings.length-1) return;
       const before = up ? siblings[index-1].id : siblings[index+2]?.id || null;
@@ -305,7 +324,10 @@ class GoalsPage extends PageController {
     if (action === 'goal-folder-new') return goalFolderForm();
     const folder = S.data.goals?.folders?.find(folder => Number(folder.id) === id);
     if (action === 'goal-folder-edit' && folder) return goalFolderForm(folder);
-    if (action === 'goal-folder-delete' && folder) return confirmAction('goals_folder_delete_confirm',() => mutate('deleteGoalFolder',{id}));
+    if (action === 'goal-folder-delete' && folder) return confirmAction('goals_folder_delete_confirm',() => {
+      if (goalCurrentFolder()?.id === folder.id) S.goalFolder = {user:S.user?.id,id:Number(folder.parent_id) || 0};
+      return mutate('deleteGoalFolder',{id});
+    });
     const goal = S.data.goals?.items.find(goal => Number(goal.id) === id);
     if (action === 'goal-edit' && goal) return goalForm(goal);
     if (action === 'goal-delete' && goal) return confirmAction('goals_delete_confirm',() => mutate('deleteGoal',{id}));

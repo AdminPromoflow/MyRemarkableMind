@@ -75,18 +75,39 @@ final class GoalsModel extends BaseModel
         return (int) $this->db->one('SELECT COALESCE(MAX(sort_order),0) AS last_order FROM goals WHERE owner_user_id=? AND folder_id <=> ?',[$this->uid(),$folder])['last_order'];
     }
 
+    private function ownedFolder(int $id): array
+    {
+        return $this->db->one('SELECT * FROM goal_folders WHERE id=? AND owner_user_id=? FOR UPDATE',[$id,$this->uid()]) ?? fail('error_not_found',404);
+    }
+
+    private function lastFolderOrder(?int $parent): int
+    {
+        return (int) $this->db->one('SELECT COALESCE(MAX(sort_order),0) AS last_order FROM goal_folders WHERE owner_user_id=? AND parent_id <=> ?',[$this->uid(),$parent])['last_order'];
+    }
+
     public function saveFolder(array $data): array
     {
         $this->lockOrganization();
         $id = empty($data['id']) ? null : $this->folderId($data['id']);
+        $old = $id ? $this->ownedFolder($id) : [];
         $name = Validate::text($data,'name');
-        if ($id) $this->db->run('UPDATE goal_folders SET name=? WHERE id=? AND owner_user_id=?',[$name,$id,$this->uid()]);
+        $parent = $this->folderId(array_key_exists('parent_id',$data) ? $data['parent_id'] : ($old['parent_id'] ?? null));
+        // A folder cannot contain itself, directly or through its descendants.
+        $seen = [];
+        for ($cursor=$parent; $cursor !== null;) {
+            if ($cursor === $id || isset($seen[$cursor])) fail('error_validation');
+            $seen[$cursor] = true;
+            $ancestor = $this->ownedFolder($cursor);
+            $cursor = $ancestor['parent_id'] === null ? null : (int) $ancestor['parent_id'];
+        }
+        $oldParent = isset($old['parent_id']) ? (int) $old['parent_id'] : null;
+        $order = $id && $parent === $oldParent ? (int) $old['sort_order'] : $this->lastFolderOrder($parent)+1;
+        if ($id) $this->db->run('UPDATE goal_folders SET name=?,parent_id=?,sort_order=? WHERE id=? AND owner_user_id=?',[$name,$parent,$order,$id,$this->uid()]);
         else {
-            $order = (int) $this->db->one('SELECT COALESCE(MAX(sort_order),0)+1 AS next_order FROM goal_folders WHERE owner_user_id=?',[$this->uid()])['next_order'];
-            $this->db->run('INSERT INTO goal_folders(name,owner_user_id,sort_order) VALUES (?,?,?)',[$name,$this->uid(),$order]);
+            $this->db->run('INSERT INTO goal_folders(name,owner_user_id,parent_id,sort_order) VALUES (?,?,?,?)',[$name,$this->uid(),$parent,$order]);
             $id = $this->db->id();
         }
-        return ['id'=>$id,'name'=>$name];
+        return $this->ownedFolder($id);
     }
 
     public function deleteFolder(array $data): void
@@ -94,9 +115,15 @@ final class GoalsModel extends BaseModel
         $this->lockOrganization();
         $id = $this->folderId($data['id'] ?? null);
         if (!$id) fail('error_validation');
-        $order = $this->lastOrder(null);
+        $folder = $this->ownedFolder($id);
+        $parent = $folder['parent_id'] === null ? null : (int) $folder['parent_id'];
+        $order = $this->lastOrder($parent);
         foreach ($this->db->all('SELECT id FROM goals WHERE owner_user_id=? AND folder_id=? ORDER BY sort_order,id DESC',[$this->uid(),$id]) as $goal) {
-            $this->db->run('UPDATE goals SET folder_id=NULL,sort_order=? WHERE id=?',[++$order,$goal['id']]);
+            $this->db->run('UPDATE goals SET folder_id=?,sort_order=? WHERE id=? AND owner_user_id=?',[$parent,++$order,$goal['id'],$this->uid()]);
+        }
+        $order = $this->lastFolderOrder($parent);
+        foreach ($this->db->all('SELECT id FROM goal_folders WHERE owner_user_id=? AND parent_id=? ORDER BY sort_order,id',[$this->uid(),$id]) as $child) {
+            $this->db->run('UPDATE goal_folders SET parent_id=?,sort_order=? WHERE id=? AND owner_user_id=?',[$parent,++$order,$child['id'],$this->uid()]);
         }
         $this->db->run('DELETE FROM goal_folders WHERE id=? AND owner_user_id=?',[$id,$this->uid()]);
     }
@@ -107,7 +134,13 @@ final class GoalsModel extends BaseModel
         $id = $this->folderId($data['id'] ?? null);
         $before = $this->folderId($data['before_id'] ?? null);
         if (!$id || $id === $before) fail('error_validation');
-        $ids = array_map('intval',array_column($this->db->all('SELECT id FROM goal_folders WHERE owner_user_id=? AND id<>? ORDER BY sort_order,id',[$this->uid(),$id]),'id'));
+        $folder = $this->ownedFolder($id);
+        $parent = $folder['parent_id'] === null ? null : (int) $folder['parent_id'];
+        if ($before) {
+            $anchor = $this->ownedFolder($before);
+            if (($anchor['parent_id'] === null ? null : (int) $anchor['parent_id']) !== $parent) fail('error_validation');
+        }
+        $ids = array_map('intval',array_column($this->db->all('SELECT id FROM goal_folders WHERE owner_user_id=? AND parent_id <=> ? AND id<>? ORDER BY sort_order,id',[$this->uid(),$parent,$id]),'id'));
         array_splice($ids,$before ? array_search($before,$ids,true) : count($ids),0,[$id]);
         foreach ($ids as $order=>$folder) $this->db->run('UPDATE goal_folders SET sort_order=? WHERE id=? AND owner_user_id=?',[$order,$folder,$this->uid()]);
     }

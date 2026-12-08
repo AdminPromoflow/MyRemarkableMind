@@ -37,6 +37,7 @@
 .goal-folders{margin-top:20px}
 .goal-folder-path{margin-bottom:12px;min-height:32px}
 .goal-folder-path button{display:flex;align-items:center;gap:7px;min-height:32px}
+.goal-folder-path button,.goal-folder-path span{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .goal-folder-path svg{width:18px;height:18px}
 .goal-folder-path [aria-current]{color:var(--ink);font-weight:600}
 .goal-directory{border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px;min-height:200px}
