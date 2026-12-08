@@ -80,3 +80,57 @@ def run(owner, other, guest, check):
     owner.request('saveGoal', {'id': custom, 'name': 'Weekly now', 'timeframe': 'weekly'})
     saved = next(g for g in owner.data()['goals']['items'] if g['id'] == custom)
     check(saved['duration_amount'] is None and saved['duration_unit'] is None, 'Switching from custom to a preset clears only custom duration fields')
+    nested_folders(owner, other, foreign, check)
+
+
+def nested_folders(owner, other, foreign, check):
+    root = owner.request('saveGoalFolder', {'name': 'Nested root'})['id']
+    child = owner.request('saveGoalFolder', {'name': 'Child', 'parent_id': root})
+    sibling = owner.request('saveGoalFolder', {'name': 'Sibling', 'parent_id': root})['id']
+    leaf = owner.request('saveGoalFolder', {'name': 'Leaf', 'parent_id': child['id']})['id']
+    deep = owner.request('saveGoalFolder', {'name': 'Deep', 'parent_id': leaf})['id']
+    child = child['id']
+
+    def folder(fid):
+        return next(f for f in owner.data()['goals']['folders'] if f['id'] == fid)
+
+    def children(fid):
+        return [f['id'] for f in owner.data()['goals']['folders'] if f['parent_id'] == fid]
+
+    check(children(root) == [child, sibling] and folder(leaf)['parent_id'] == child and folder(deep)['parent_id'] == leaf, 'Nested folders persist through several levels and append within their parent')
+    original = owner.data()['goals']['folders']
+    owner.request('saveGoalFolder', {'name': 'Foreign parent', 'parent_id': foreign}, 404)
+    other.request('saveGoalFolder', {'name': 'Foreign child', 'parent_id': root}, 404)
+    owner.request('saveGoalFolder', {'id': child, 'name': 'Foreign move', 'parent_id': foreign}, 404)
+    other.request('saveGoalFolder', {'id': child, 'name': 'Stolen', 'parent_id': foreign}, 404)
+    for parent in [0, -1, 'bad']:
+        owner.request('saveGoalFolder', {'name': 'Invalid parent', 'parent_id': parent}, 422)
+    owner.request('saveGoalFolder', {'name': 'Missing parent', 'parent_id': 999999999}, 404)
+    for parent in [root, child, deep]:
+        owner.request('saveGoalFolder', {'id': root, 'name': 'Cycle', 'parent_id': parent}, 422)
+    owner.request('moveGoalFolder', {'id': child, 'before_id': leaf}, 422)
+    check(owner.data()['goals']['folders'] == original, 'Foreign parents, cycles and anchors from another level cannot alter the hierarchy')
+
+    owner.request('moveGoalFolder', {'id': sibling, 'before_id': child})
+    check(children(root) == [sibling, child] and children(child) == [leaf], 'Reordering nested folders affects only siblings')
+    owner.request('moveGoalFolder', {'id': sibling})
+    renamed = owner.request('saveGoalFolder', {'id': child, 'name': 'Renamed child'})
+    check(renamed['parent_id'] == root and children(root) == [child, sibling], 'Older clients can rename nested folders without moving them or resetting order')
+    moved = owner.request('saveGoalFolder', {'id': leaf, 'name': 'Moved leaf', 'parent_id': root})
+    check(moved['parent_id'] == root and children(root) == [child, sibling, leaf] and folder(deep)['parent_id'] == leaf, 'Changing the parent carries descendants and appends at the destination')
+    owner.request('saveGoalFolder', {'id': leaf, 'name': 'Leaf', 'parent_id': child})
+    owner.request('saveGoalFolder', {'id': child, 'name': 'Root child', 'parent_id': None})
+    check(folder(child)['parent_id'] is None and folder(leaf)['parent_id'] == child, 'A nested folder can move back to the root with its descendants')
+    owner.request('saveGoalFolder', {'id': child, 'name': 'Child', 'parent_id': root})
+
+    root_goal = owner.request('saveGoal', {'name': 'Parent goal', 'folder_id': root})['id']
+    child_goal = owner.request('saveGoal', {'name': 'Nested goal', 'folder_id': child})['id']
+    leaf_goal = owner.request('saveGoal', {'name': 'Leaf goal', 'folder_id': leaf})['id']
+    task = owner.request('saveCalendarEntry', {'kind': 'task', 'name': 'Nested activity', 'recurrence': 'once', 'start_date': owner.data()['today'], 'goal_ids': [child_goal]})['id']
+    owner.request('deleteGoalFolder', {'id': child})
+    data = owner.data()['goals']
+    check(children(root) == [sibling, leaf] and folder(deep)['parent_id'] == leaf, 'Deleting a nested folder promotes its children and preserves deeper descendants')
+    check([g['id'] for g in data['items'] if g['folder_id'] == root] == [root_goal, child_goal] and next(g for g in data['items'] if g['id'] == leaf_goal)['folder_id'] == leaf, 'Deleting a nested folder appends direct goals to its parent and preserves goals in descendants')
+    check(any(l['goal_id'] == child_goal and l['kind'] == 'task' and l['id'] == task for l in data['links']), 'Nested folder removal preserves activity associations')
+    owner.request('deleteGoalFolder', {'id': root})
+    check(folder(leaf)['parent_id'] is None and folder(sibling)['parent_id'] is None and folder(deep)['parent_id'] == leaf, 'Deleting a root folder promotes subfolders without flattening their descendants')

@@ -190,6 +190,12 @@ La escala permanece en 0–100%. Cada punto usa `completadas / programadas × 10
 
 Las fechas futuras se excluyen. Los períodos sin actividades interrumpen la línea, en lugar de convertirse en 0%; un único dato se muestra como punto aislado. Cada repetición de tarea o hábito cuenta una vez, y un hábito solo se completa al alcanzar su meta. Los hábitos archivados solo aportan días con registros, porque no se conserva una fecha de archivo; los cambios de programación se reflejan según la configuración actual. Se mantienen la zona horaria y los permisos del progreso personal. No requiere migraciones ni dependencias nuevas. Pruebas: `node --test tests/progress.cjs tests/calendar.cjs`.
 
+## Goals: carpetas y subcarpetas
+
+En **My Goals / Mis metas**, abre una carpeta y pulsa **Nueva carpeta** para crear una subcarpeta dentro. El campo **Crear dentro de** permite elegir otra ubicación; al editar también permite trasladar una carpeta con sus descendientes. La ruta superior abre cualquier nivel anterior y los selectores de metas muestran la ruta completa de cada carpeta.
+
+Las carpetas se ordenan entre hermanas mediante arrastre o **Alt + flechas**. Al eliminar una carpeta, sus metas y subcarpetas pasan al nivel superior, conservando el progreso y la estructura interna. No se permite mover una carpeta dentro de sí misma ni de sus descendientes. Requiere **036_goal_subfolders.sql** mediante `php bin/migrate.php`; las carpetas existentes permanecen en el nivel principal con su orden. Pruebas: `node --test tests/goals.cjs tests/goal-drag.cjs` y `tests/goal_organization_acceptance.py`, incluida en la suite funcional.
+
 ## Archivos: carpetas, imágenes y PDFs
 
 **Añadir → Archivos** crea una biblioteca como los demás documentos de MindSpace. Dentro se pueden crear carpetas y subcarpetas, subir varias imágenes JPG, PNG, WebP o GIF y PDFs, renombrarlos, descargarlos y eliminarlos con confirmación. La fecha corresponde a la carga: por defecto aparecen primero los más recientes, con un selector para ver los más antiguos. Renombrar no cambia esa fecha.
