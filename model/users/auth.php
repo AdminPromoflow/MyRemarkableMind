@@ -38,7 +38,10 @@ final class Auth
         $activeAt = time() - min(604800, (int) $age);
         $_SESSION['seen_at'] = max((int) ($_SESSION['seen_at'] ?? 0), $activeAt);
         $_SESSION['session_timeout_minutes'] = $minutes;
-        if ($minutes === 0 && !$this->loginHash()) $this->configureSession(0);
+        if ($minutes === 0 && (!$this->loginHash() || !$this->db->one(
+            'SELECT token_hash FROM persistent_logins WHERE token_hash=? AND user_id=? AND auth_version=?',
+            [$this->loginHash(), $u['id'], $u['auth_version']],
+        ))) $this->configureSession(0);
         $this->refreshSessionCookie();
         $u['roles'] = array_column(
             $this->db->all('SELECT role FROM user_roles WHERE user_id=?', [$u['id']]),

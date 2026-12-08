@@ -25,6 +25,7 @@
           <button class="btn primary" type="submit">{{saveLabel}}</button>
         </form>
       </section>
+      {{calculatorSettings}}
       <section class="card password-card">
         <h2>{{passwordLabel}}</h2>
         <form data-form="password">

@@ -41,6 +41,7 @@ function profilePage() {
     ),
     notificationsHint: t('notifications_hint'),
     saveLabel: t('save'),
+    calculatorSettings: S.user.calculator_available ? calculatorSettingsForm() : '',
     passwordLabel: t('change_password'),
     currentPasswordField: field('current_password', 'current_password', 'password', '', {
       autocomplete: 'current-password',
@@ -62,6 +63,28 @@ function profilePage() {
     passwordHint: t('password_hint'),
     changePasswordLabel: t('change_password'),
   });
+}
+
+function calculatorSettingsForm() {
+  const enabled = !!S.user.calculator_enabled;
+  const codeAttrs = { inputmode: 'numeric', pattern: '[0-9]{6,12}', minlength: 6, maxlength: 12, autocomplete: 'new-password' };
+  return `<section class="card password-card calculator-settings"><h2>${t('calculator_mode')}</h2>
+    <p class="field-help">${t('calculator_description')}</p>
+    <form data-form="calculatorSettings">
+      ${checkbox('calculator_enabled', 'calculator_enable', enabled)}
+      <div data-calculator-fields${enabled ? '' : ' hidden'}>
+        <div class="form-grid">
+          ${field('calculator_code', enabled ? 'calculator_new_code' : 'calculator_code', 'password', '', { ...codeAttrs, disabled: !enabled })}
+          ${field('confirm_calculator_code', 'calculator_confirm_code', 'password', '', { ...codeAttrs, disabled: !enabled })}
+        </div>
+        <p class="field-help">${t(enabled ? 'calculator_change_hint' : 'calculator_code_hint')}</p>
+      </div>
+      ${field('current_password', 'current_password', 'password', '', { autocomplete: 'current-password', required: true, maxlength: 72 })}
+      <p class="field-help">${t('calculator_device_hint')}</p>
+      <p class="field-help">${t('calculator_recovery_hint')}</p>
+      <div class="form-error" role="alert"></div>
+      <button class="btn primary" type="submit">${t('save')}</button>
+    </form></section>`;
 }
 
 function getTimezones() {
@@ -87,6 +110,17 @@ function getTimezones() {
 class ProfilePage extends PageController {
   constructor() {
     super([]);
+    document.addEventListener('change', event => {
+      if (event.target.name !== 'calculator_enabled') return;
+      const form = event.target.closest('form');
+      const fields = $('[data-calculator-fields]', form);
+      if (!fields) return;
+      fields.hidden = !event.target.checked;
+      for (const input of $$('input', fields)) {
+        input.disabled = !event.target.checked;
+        input.required = event.target.checked && !S.user.calculator_enabled;
+      }
+    });
   }
 
   async handleAction(action, el, id) {

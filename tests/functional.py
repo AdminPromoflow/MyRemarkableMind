@@ -301,6 +301,7 @@ try:
  from life_groups_acceptance import run as test_life_groups
  test_life_groups(ms_owner, ms_other, guest, check)
  subprocess.run([PHP,'tests/constraints.php'],cwd=ROOT,env=env,check=True)
+ subprocess.run([PHP,'tests/session-preferences.php'],cwd=ROOT,env=env,check=True)
  (ROOT/'tests/.runtime/environment.json').write_text(json.dumps({'database':DB,'base_url':BASE,'env':{k:v for k,v in env.items() if k.startswith('RUTINA_')}},indent=2))
  check(True,'All tests ran against a dedicated MySQL database, without touching Aleina’s real data')
  print(f'\n{checks} HTTP assertions passed. Database retained for browser QA: {DB}',flush=True)

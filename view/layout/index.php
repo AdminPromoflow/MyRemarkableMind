@@ -10,10 +10,10 @@ $assets = require PROJECT_ROOT . '/controller/config/assets.php';
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FFF9F5">
-  <meta name="description" content="MyRemarkable Mind — Your private space for ideas, diagrams and habits.">
-  <title>MyRemarkable Mind</title>
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="<?= $calculatorMode ? '#050505' : '#FFF9F5' ?>">
+  <meta name="description" content="<?= $calculatorMode ? ($lang === 'es' ? 'Calculadora' : 'Calculator') : 'MyRemarkable Mind — Your private space for ideas, diagrams and habits.' ?>">
+  <title><?= $calculatorMode ? ($lang === 'es' ? 'Calculadora' : 'Calculator') : 'MyRemarkable Mind' ?></title>
+  <link rel="icon" href="assets/<?= $calculatorMode ? 'calculator' : 'favicon' ?>.svg" type="image/svg+xml">
   <?php foreach ($assets['styles'] as $path): ?>
     <link rel="stylesheet" href="<?= $path ?>?v=<?= filemtime(PROJECT_ROOT . '/' . $path) ?>">
   <?php endforeach; ?>
@@ -22,7 +22,7 @@ $assets = require PROJECT_ROOT . '/controller/config/assets.php';
   <?php endforeach; ?>
 </head>
 <body>
-  <div id="app"><div class="boot"><span class="boot-flower">✳</span><span>MyRemarkable Mind</span></div></div>
+  <div id="app"><?php if ($calculatorMode): ?><main class="calculator-screen"><section class="calculator"><div class="calculator-top"><h1><?= $lang === 'es' ? 'Calculadora' : 'Calculator' ?></h1></div><output class="calculator-display">0</output></section></main><?php else: ?><div class="boot"><span class="boot-flower">✳</span><span>MyRemarkable Mind</span></div><?php endif; ?></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="modal"></dialog>
   <?php foreach ($assets['templates'] as $path) {
