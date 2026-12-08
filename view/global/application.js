@@ -19,6 +19,7 @@ async function bootstrap() {
     data: r.data,
     registration: r.registration_enabled,
     platformName: r.platform_name,
+    calculatorMode: r.calculator_mode,
   });
   if (userChanged) restorePlannerCategorySelection();
   if (!S.date) S.date = today();
@@ -83,6 +84,8 @@ class ApplicationActions extends PageController {
         S.view = 'home';
         S.date = '';
         S.setupToken = null;
+        S.calculatorBypass = false;
+        pageControllers.calculator.reset();
         await bootstrap();
         break;
       case 'switch-mode':
@@ -123,6 +126,7 @@ class ApplicationActions extends PageController {
 const pageControllers = {
   home: new HomePage(),
   auth: new AuthPage(),
+  calculator: new CalculatorPage(),
   habits: new HabitsPage(),
   categories: new CategoriesPage(),
   category_week: new CategoryWeekPage(),
@@ -253,6 +257,7 @@ document.addEventListener('submit', async (event) => {
       d.schedule_days = values.getAll('schedule_days').map(Number);
     for (const name of [
       'notifications_enabled',
+      'calculator_enabled',
       'active',
       'admin',
       'registration_enabled',
@@ -303,7 +308,7 @@ document.addEventListener('submit', async (event) => {
       S.authMode = 'login';
       S.passwordReset = true;
       await bootstrap();
-    } else if (action === 'settings') {
+    } else if (action === 'settings' || action === 'calculatorSettings') {
       if (form.hasAttribute('data-session-settings')) {
         d.session_timeout_minutes = d.session_mode === 'always' ? 0 : Number(d.session_timeout_minutes);
         delete d.session_mode;
@@ -313,7 +318,7 @@ document.addEventListener('submit', async (event) => {
       toast(t('saved'));
     } else if (action === 'password') {
       await api(action, d);
-      form.reset();
+      await bootstrap();
       toast(t('password_updated'));
     } else
       await mutate(

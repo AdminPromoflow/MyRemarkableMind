@@ -1,0 +1,52 @@
+.calculator-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: #161618;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+.calculator {
+  position: relative;
+  width: min(100%, 366px);
+  padding: 20px;
+  background: #050505;
+  border: 1px solid #38383a;
+  border-radius: 28px;
+  box-shadow: 0 24px 80px #0007;
+}
+.calculator-top { display: flex; align-items: center; justify-content: space-between; }
+.calculator-top h1 { margin: 0; font: 500 14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; color: #b8b8bd; letter-spacing: .02em; }
+.calculator-menu { background: transparent; color: #aaaab0; border: 0; padding: 10px; border-radius: 12px; letter-spacing: 2px; cursor: pointer; }
+.calculator-display { display: block; width: 100%; min-height: 120px; padding: 32px 4px 16px; text-align: right; color: white; font-size: 62px; font-weight: 300; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.calculator-display.compact { font-size: 39px; }
+.calculator-display.small { font-size: 28px; }
+.calculator-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.calculator-key { aspect-ratio: 1; border: 0; border-radius: 50%; padding: 0; background: #333336; color: #fff; font: 400 30px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .12s; }
+.calculator-key.utility { background: #a5a5a5; color: #090909; font-size: 26px; }
+.calculator-key.operator { background: #ff9f0a; color: #111; font-size: 35px; }
+.calculator-key.zero { grid-column: span 2; aspect-ratio: auto; border-radius: 50px; text-align: left; padding-left: 28px; }
+.calculator-key:active { background: #737376; }
+.calculator-key.utility:active { background: #d7d7d7; }
+.calculator-key.operator:active, .calculator-key.operator[aria-pressed="true"] { background: #fff; color: #b85c00; }
+.calculator-key:focus-visible, .calculator-menu:focus-visible, .calculator-options button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.calculator-options { position: absolute; right: 20px; top: 58px; z-index: 1; padding: 6px; background: #333336; border: 1px solid #555; border-radius: 12px; box-shadow: 0 10px 30px #0007; }
+.calculator-options button { background: transparent; color: #fff; border: 0; padding: 12px; border-radius: 8px; cursor: pointer; }
+.calculator-status { color: #ccc; margin: 12px 0 0; min-height: 1em; font-size: 12px; }
+body[data-calculator="true"] { background: #161618; }
+@media (max-width: 480px) {
+  .calculator-screen { background: #050505; }
+  .calculator { border: 0; border-radius: 0; box-shadow: none; padding: 8px; }
+}
+@media (max-height: 520px) and (min-width: 481px) {
+  .calculator-screen { padding: 10px; }
+  .calculator { width: 540px; display: grid; grid-template-columns: 180px 1fr; gap: 10px; padding: 18px; }
+  .calculator-top { grid-column: 1 / -1; }
+  .calculator-display { align-self: center; font-size: 34px; }
+  .calculator-display.compact, .calculator-display.small { font-size: 22px; }
+  .calculator-keys { gap: 8px; }
+  .calculator-key { font-size: 24px; }
+  .calculator-status { grid-column: 1 / -1; }
+}

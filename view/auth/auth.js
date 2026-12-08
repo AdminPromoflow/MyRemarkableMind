@@ -57,9 +57,9 @@ function authPage() {
  ${newPassword ? `<p class="field-help">${t('password_hint')}</p>${field('confirm_password', 'confirm_password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 72 })}` : ''}
  <div class="form-error" role="alert"></div><button class="btn primary full" type="submit">${t(submit)}${icon('sparkles')}</button></form>`,
     accountLinks:
-      forgot || reset || setup
+      (S.calculatorMode ? `<p class="center"><button class="text-btn" data-action="calculator-return">${t('calculator_return')}</button></p>` : '') + (forgot || reset || setup
         ? `<p class="auth-alternate"><button class="text-btn" data-action="back-login">${t('back_login')}</button></p>`
-        : `<p class="auth-alternate">${t(register ? 'have_account' : 'no_account')} ${S.registration || register ? `<button class="text-btn" data-action="auth-toggle">${t(register ? 'login' : 'register')}</button>` : ''}</p>${!register ? `<p class="center"><button class="text-btn" data-action="forgot-password">${t('forgot_password')}</button></p>` : ''}`,
+        : `<p class="auth-alternate">${t(register ? 'have_account' : 'no_account')} ${S.registration || register ? `<button class="text-btn" data-action="auth-toggle">${t(register ? 'login' : 'register')}</button>` : ''}</p>${!register ? `<p class="center"><button class="text-btn" data-action="forgot-password">${t('forgot_password')}</button></p>` : ''}`),
     lockIcon: icon('lock'),
     privacyMessage: t('private_promise'),
     footerNote: t('auth_note'),
