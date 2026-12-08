@@ -6,9 +6,11 @@ if (!base || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw new Error('An isol
 
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  let page;
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
-    const page = await context.newPage();
+    page = await context.newPage();
+    page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const csrf = (await (await page.request.get(`${base}/api.php?action=bootstrap`)).json()).result.csrf;
@@ -98,6 +100,12 @@ if (!base || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw new Error('An isol
     await page.locator('.calculator-screen').waitFor();
     assert.deepEqual(errors, [], 'No uncaught browser errors');
     console.log('PASS: profile setup, real arithmetic, code replacement, login/logout, recovery menu and desktop/mobile layouts');
+  } catch (error) {
+    if (page) {
+      await page.screenshot({path: 'tests/.runtime/calculator/failure.png', fullPage: true});
+      console.error(await page.evaluate(() => ({ view: S.view, fields: [...document.querySelectorAll('[data-form="calculatorSettings"] input')].map(el => ({name:el.name, disabled:el.disabled, valid:el.checkValidity(), length:el.value.length})), error:document.querySelector('[data-form="calculatorSettings"] .form-error')?.textContent })));
+    }
+    throw error;
   } finally {
     await browser.close();
   }

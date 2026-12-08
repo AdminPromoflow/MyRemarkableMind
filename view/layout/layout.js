@@ -165,6 +165,11 @@ async function navigate(view) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   if (view === 'profile' && !S.timezones) {
     S.timezones = await api('timezones');
-    render();
+    // Loading the timezone catalog must not erase a password/code being typed.
+    const select = S.view === 'profile' && $('[data-form="settings"] [name="timezone"]');
+    if (select) {
+      const selected = select.value;
+      select.innerHTML = S.timezones.map(zone => `<option value="${esc(zone)}"${zone === selected ? ' selected' : ''}>${esc(zone)}</option>`).join('');
+    }
   }
 }

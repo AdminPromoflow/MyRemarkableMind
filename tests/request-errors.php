@@ -32,7 +32,7 @@ try {
         ob_start();
         Request::dispatch();
         $body = ob_get_clean();
-        if (http_response_code() !== $status || json_decode($body, true) !== ['ok' => false, 'error' => $key]) {
+        if (http_response_code() !== $status || json_decode($body, true) !== ['ok' => false, 'error' => $key, 'csrf' => null]) {
             throw new RuntimeException('Incorrect response for database error ' . ($code ?? 'unknown'));
         }
         if ($key === 'error_database' && !str_contains(file_get_contents($log), $detail)) {
