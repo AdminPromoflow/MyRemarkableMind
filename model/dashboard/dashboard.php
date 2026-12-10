@@ -16,7 +16,7 @@ final class DashboardModel extends BaseModel
         $ids = array_column($habits, 'id');
         $completions = $ids
             ? $this->db->all(
-                'SELECT habit_id,completed_on,amount,goal_at_time,note FROM habit_completions WHERE user_id=? AND habit_id IN (' .
+                'SELECT habit_id,completed_on,amount,goal_at_time,note,skipped FROM habit_completions WHERE user_id=? AND habit_id IN (' .
                     implode(',', array_fill(0, count($ids), '?')) .
                     ') ORDER BY completed_on',
                 array_merge([$this->uid()], $ids),

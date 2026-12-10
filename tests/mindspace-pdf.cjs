@@ -7,7 +7,7 @@ function setup() {
   const words = {ms_kind_notes:'Notas', ms_kind_spreadsheet:'Hoja de cálculo', ms_kind_kanban:'Kanban - Scrum', ms_kind_habits:'Hábitos', ms_pdf_page:'Página', ms_pdf_empty:'Sin contenido.', name:'Nombre', description:'Descripción', ms_points:'Puntos', ms_sprint_goal:'Objetivo del sprint', date:'Fecha', habit_name:'Hábito', category:'Categoría', goal:'Meta', status:'Estado', completed:'Completado', pending:'Pendiente'};
   const context = {console, Blob, atob, btoa, TextEncoder, TextDecoder, navigator:{userAgent:''}, setTimeout, clearTimeout,
     t:key => words[key] || key, S:{language:'es', data:{habits:[]}}, today:() => '2026-11-24', habitCategory:h=>h.category,
-    goalLabel:h=>`${h.goal} ${h.unit}`, done:h=>h.complete, toast:()=>{}};
+    goalLabel:h=>`${h.goal} ${h.unit}`, done:h=>h.complete, habitSkipped:h=>!!h.skipped, toast:()=>{}};
   context.window = context; context.self = context;
   vm.createContext(context);
   for (const file of ['assets/vendor/pdf/jspdf-4.2.1.umd.min.js', 'assets/vendor/pdf/jspdf-autotable-5.0.7.min.js', 'assets/vendor/pdf/noto-sans-regular.js', 'view/mindspace/sheet.js', 'view/mindspace/link-targets.js', 'view/mindspace/pdf.js']) vm.runInContext(fs.readFileSync(file,'utf8'), context, {filename:file});

@@ -50,6 +50,7 @@ const ICONS = {
   profile: 'M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
   plus: 'M12 5v14M5 12h14',
   check: 'm5 12 4 4L19 6',
+  skip: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12h8',
   close: 'm6 6 12 12M18 6 6 18',
   chevron: 'm9 5 7 7-7 7',
   chevronDown: 'm6 9 6 6 6-6',
@@ -167,7 +168,11 @@ function completion(h, date) {
 
 function done(h, date) {
   const c = completion(h, date);
-  return !!c && Number(c.amount) >= Number(c.goal_at_time);
+  return !!c && !Number(c.skipped) && Number(c.amount) >= Number(c.goal_at_time);
+}
+
+function habitSkipped(h, date) {
+  return !!Number(completion(h, date)?.skipped);
 }
 
 function due(date, habits = S.data.habits) {
@@ -177,7 +182,7 @@ function due(date, habits = S.data.habits) {
 }
 
 function counts(date, habits = S.data.habits) {
-  const list = due(date, habits);
+  const list = due(date, habits).filter(h => !habitSkipped(h, date));
   return { total: list.length, done: list.filter((h) => done(h, date)).length };
 }
 
@@ -188,8 +193,9 @@ function stats(start, end, habits = S.data.habits) {
   for (let d = start; d <= end; d = shift(d, 1)) {
     if (d > today()) break;
     for (const h of habits.filter((h) => h.permission !== 'viewer' && scheduled(h, d))) {
-      total++;
       const c = completion(h, d);
+      if (Number(c?.skipped)) continue;
+      total++;
       if (c) {
         fraction += Math.min(1, Number(c.amount) / Number(c.goal_at_time));
         if (Number(c.amount) >= Number(c.goal_at_time)) completed++;

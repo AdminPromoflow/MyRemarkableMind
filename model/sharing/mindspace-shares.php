@@ -217,7 +217,7 @@ final class MindSpaceShares extends BaseModel
             unset($habit);
         }
         $categories = $habits ? $this->db->all('SELECT * FROM habit_categories WHERE id IN (' . implode(',', array_fill(0, count($habits), '?')) . ')', array_column($habits, 'category_id')) : [];
-        $completions = $habitIds ? $this->db->all('SELECT habit_id,completed_on,amount,goal_at_time,note FROM habit_completions WHERE user_id=? AND habit_id IN (' . implode(',', array_fill(0, count($habitIds), '?')) . ')', [$this->uid(), ...$habitIds]) : [];
+        $completions = $habitIds ? $this->db->all('SELECT habit_id,completed_on,amount,goal_at_time,note,skipped FROM habit_completions WHERE user_id=? AND habit_id IN (' . implode(',', array_fill(0, count($habitIds), '?')) . ')', [$this->uid(), ...$habitIds]) : [];
         $space = $scope['space']; $space['permissions'] = $share['space_id'] ? $permissions : array_fill_keys(self::RIGHTS, false);
         $workspace = ['mindspace' => ['id' => $space['id'], 'name' => $space['name'], 'spaces' => [$space], 'items' => $items], 'diagrams' => $diagrams, 'habits' => $habits, 'categories' => $categories, 'routines' => [], 'completions' => $completions];
         return ['name' => $scope['root']['name'], 'root_id' => $share['item_id'], 'space_id' => $space['id'], 'permissions' => $permissions, 'workspace' => $workspace,
@@ -234,7 +234,7 @@ final class MindSpaceShares extends BaseModel
         $right = match ($action) {
             'getSpreadsheetInvoice' => null,
             'saveSpreadsheetInvoice', 'moveSpreadsheetRow' => 'edit',
-            'saveMindSpaceItem', 'createMindSpaceItem', 'renameMindSpace', 'addMindSpaceHabit', 'saveDiagram', 'saveHabit', 'complete' => 'edit',
+            'saveMindSpaceItem', 'createMindSpaceItem', 'renameMindSpace', 'addMindSpaceHabit', 'saveDiagram', 'saveHabit', 'complete', 'skipHabit' => 'edit',
             'moveMindSpaceItem' => 'move', 'deleteMindSpaceItem', 'deleteMindSpace', 'deleteDiagram', 'archiveHabit' => 'delete',
             default => fail('error_not_found', 404),
         };
@@ -245,8 +245,8 @@ final class MindSpaceShares extends BaseModel
             if ($action === 'saveDiagram' && isset($data['nodes'])) $this->validateLinks($data['nodes'], $scope, $id);
             return (new DiagramsModel($this->db, $scope['owner']))->{$action === 'saveDiagram' ? 'save' : 'delete'}($data);
         }
-        if (in_array($action, ['saveHabit', 'complete', 'archiveHabit'], true)) {
-            $habitId = (int) ($data[$action === 'complete' ? 'habit_id' : 'id'] ?? 0);
+        if (in_array($action, ['saveHabit', 'complete', 'skipHabit', 'archiveHabit'], true)) {
+            $habitId = (int) ($data[in_array($action, ['complete', 'skipHabit'], true) ? 'habit_id' : 'id'] ?? 0);
             $habitIds = array_merge([], ...array_map(static fn($row) => $row['kind'] === 'habits' ? $row['content']['habit_ids'] : [], $scope['items']));
             if (!in_array($habitId, $habitIds, true)) fail('error_not_found', 404);
             $model = new Habits($this->db, $this->user);

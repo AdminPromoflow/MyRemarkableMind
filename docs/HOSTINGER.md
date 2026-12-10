@@ -8,6 +8,12 @@ PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.1
 
 La sesión de hPanel revisada el 23 de noviembre de 2026 corresponde a **aleinarossui.com**. El repositorio MyRemarkableMind está conectado a `public_html/MyRemarkableMind`. La instalación conserva la base **u348170507_habits**, con usuario **u348170507_habits**. Estos nombres no son contraseñas. El archivo `config/local.php` de desarrollo contiene credenciales del MySQL local y no debe copiarse a producción.
 
+## Subcarpetas de Goals — 8 de diciembre de 2026
+
+Se corrigió el fallo al guardar subcarpetas: el código ya estaba publicado, pero faltaba **036_goal_subfolders.sql** en `u348170507_habits`. Con autorización de la usuaria, se aplicó mediante phpMyAdmin en Chrome y se registró el SHA-256 `0571ef01c24187a7620c7aa2029a5c04066b49975ba8204e6732e6a123d9ceff`. Se verificaron la columna `goal_folders.parent_id`, la clave foránea `goal_folders_parent_fk` y el checksum. Se conservaron las 13 carpetas, 13 metas y 2 usuarios existentes.
+
+La validación local previa pasó 486 comprobaciones HTTP, 13 pruebas JavaScript de Goals y la comprobación en navegador de creación, navegación y eliminación en varios niveles. La comprobación del guardado en el sitio publicado quedó pendiente de iniciar sesión en Chrome; no se creó una carpeta desde SQL.
+
 ## Duración de la sesión — 8 de diciembre de 2026
 
 **Ajustes → Sesión** permite conservar el acceso al cerrar el navegador o elegir 1–10.080 minutos de inactividad. Antes de desplegar este código, aplicar `035_session_preferences.sql` y registrar su checksum mediante el flujo de migraciones. Añade `user_settings.session_timeout_minutes` y `persistent_logins`; mantiene 1.440 minutos como valor inicial. Aplicada y verificada en la base local `mi_rutina` y en `u348170507_habits` de Hostinger, conservando los registros existentes.

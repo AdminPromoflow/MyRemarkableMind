@@ -281,24 +281,25 @@ final class SharingModel extends BaseModel
             $item = ['user_id' => $uid, 'name' => $member['name'], 'visibility' => $vis];
             if ($vis !== 'none') {
                 $from = max($start, $h['start_date'], $member['joined_on']);
+                $rows = $this->db->all(
+                    'SELECT completed_on,amount,goal_at_time,skipped FROM habit_completions WHERE habit_id=? AND user_id=? AND completed_on BETWEEN ? AND ?',
+                    [$h['id'], $uid, $from, $end],
+                );
+                $skipped = array_column(array_filter($rows, static fn($row) => (bool) $row['skipped']), null, 'completed_on');
                 $expected = 0;
                 for (
                     $date = new DateTimeImmutable($from);
                     $date->format('Y-m-d') <= $end;
                     $date = $date->modify('+1 day')
                 ) {
-                    if (Habits::scheduled($h, $date->format('Y-m-d'))) {
+                    if (!isset($skipped[$date->format('Y-m-d')]) && Habits::scheduled($h, $date->format('Y-m-d'))) {
                         $expected++;
                     }
                 }
-                $rows = $this->db->all(
-                    'SELECT completed_on,amount,goal_at_time FROM habit_completions WHERE habit_id=? AND user_id=? AND completed_on BETWEEN ? AND ?',
-                    [$h['id'], $uid, $from, $end],
-                );
                 $done = 0;
                 $fraction = 0;
                 foreach ($rows as $row) {
-                    if (Habits::scheduled($h, $row['completed_on'])) {
+                    if (!$row['skipped'] && Habits::scheduled($h, $row['completed_on'])) {
                         $fraction += min(1, (float) $row['amount'] / (float) $row['goal_at_time']);
                         if ($row['amount'] >= $row['goal_at_time']) {
                             $done++;

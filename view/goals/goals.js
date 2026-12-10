@@ -28,7 +28,7 @@ function goalsReport(range = null, data = S.data) {
   const logs = new Map();
   const addLog = (key,date) => { if (!logs.has(key)) logs.set(key,new Set()); logs.get(key).add(date); };
   for (const log of data.calendar?.completions || []) addLog(`task:${log.task_id}`,log.completed_on);
-  for (const log of data.completions || []) if (Number(log.amount) >= Number(log.goal_at_time)) addLog(`habit:${log.habit_id}`,log.completed_on);
+  for (const log of data.completions || []) if (!Number(log.skipped) && Number(log.amount) >= Number(log.goal_at_time)) addLog(`habit:${log.habit_id}`,log.completed_on);
   const inRange = date => date && date <= (data.today || today()) && (!range || date >= range.start && date <= range.end);
   const links = data.goals?.links || [];
   return (data.goals?.items || []).map(goal => {

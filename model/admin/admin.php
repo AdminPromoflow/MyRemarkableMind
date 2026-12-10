@@ -27,7 +27,7 @@ final class AdminModel extends BaseModel
                 'users' => (int) $this->db->one('SELECT COUNT(*) AS n FROM users')['n'],
                 'habits' => (int) $this->db->one('SELECT COUNT(*) AS n FROM habits')['n'],
                 'completions' => (int) $this->db->one(
-                    'SELECT COUNT(*) AS n FROM habit_completions WHERE amount>=goal_at_time',
+                    'SELECT COUNT(*) AS n FROM habit_completions WHERE skipped=0 AND amount>=goal_at_time',
                 )['n'],
                 'collaborations' => (int) $this->db->one(
                     "SELECT COUNT(*) AS n FROM habit_shares WHERE status='accepted'",
