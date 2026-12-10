@@ -330,7 +330,7 @@ function plannerForm(entry = null, defaults = {}) {
 }
 
 function plannerEntries(date) {
-  const habits = due(date).map(h => ({...h, kind:'habit', completed:done(h,date), skipped:habitSkipped(h,date)}));
+  const habits = due(date).map(h => ({...h, kind:'habit', completed:done(h,date)}));
   const tasks = (S.data.calendar?.tasks || []).filter(task => scheduled(task,date)).map(task => ({...task,kind:'task',completed:(S.data.calendar.completions || []).some(c => Number(c.task_id) === Number(task.id) && c.completed_on === date)}));
   const saved = S.data.calendar?.orders?.[date], order = new Map((Array.isArray(saved) ? saved : []).map((key,index) => [key,index]));
   return [...habits,...tasks].sort((a,b) => (order.get(plannerEntryKey(a)) ?? Infinity) - (order.get(plannerEntryKey(b)) ?? Infinity)
@@ -473,15 +473,6 @@ function plannerEntry(entry, date, compact = false) {
   </article>`;
 }
 
-function plannerSkipControl(entry, date, measure = false) {
-  if (entry.kind !== 'habit') return '';
-  const skipped = habitSkipped(entry, date);
-  const label = t(skipped ? 'habit_restore_day' : 'habit_skip_day');
-  const hint = skipped ? t('habit_skipped_hint') : t('habit_skip_hint');
-  if (measure) return '<span class="planner-note-skip"></span>';
-  return `<button type="button" class="planner-note-skip" data-action="skip-habit" data-id="${entry.id}" data-date="${date}" aria-pressed="${skipped}" aria-label="${esc(label+': '+entry.name)}" title="${esc(label+' · '+hint)}" ${date > today() || entry.permission === 'viewer' || entry.status !== 'active' ? 'disabled' : ''}>${icon('skip')}</button>`;
-}
-
 const PLANNER_NOTE_LINES = 15;
 
 // A long name consumes as many ruled lines as it needs, without splitting a task between pages.
@@ -523,14 +514,12 @@ function plannerNoteRow(entry, date, lines = 1, measure = false) {
   const category = plannerEntryCategory(entry), tooltipId = `planner-category-${key.replaceAll(':','-')}`;
   const edit = isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit';
   const disabled = date > today() || (isHabit && entry.permission === 'viewer');
-  const skipped = isHabit && habitSkipped(entry, date);
-  return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''} ${skipped ? 'is-skipped' : ''}" ${entry.unfinished_date ? 'data-planner-unfinished' : ''} style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
+  return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''}" ${entry.unfinished_date ? 'data-planner-unfinished' : ''} style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
     ${measure ? '<span class="planner-note-check"></span>' : `<button class="planner-note-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress')+': '+entry.name)}" aria-pressed="${entry.completed}" ${disabled ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
     <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t('category'))}" aria-describedby="${tooltipId}">${plannerFlagIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(category.name)}</span>`}</span>
-    ${measure ? `<span class="planner-note-name">${esc(entry.name)}${skipped ? `<small class="planner-skipped-label">${esc(t('habit_skipped'))}</small>` : ''}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}${skipped ? `<small class="planner-skipped-label">${esc(t('habit_skipped'))}</small>` : ''}</button>`}
+    ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}</button>`}
     ${plannerNoteSchedule(entry,measure)}
     ${activityPriorityFlags(entry,!measure)}
-    ${plannerSkipControl(entry,date,measure)}
     ${measure || entry.unfinished_date ? '<span class="planner-drag-handle"></span>' : `<button type="button" class="planner-drag-handle" data-planner-drag aria-label="${esc(t('planner_reorder', {name:entry.name}))}" title="${esc(t('planner_drag_hint'))}"><span aria-hidden="true">⠿</span></button>`}
   </div>`;
 }

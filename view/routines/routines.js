@@ -30,11 +30,11 @@ function routinePage() {
           ? items
               .map((h) => {
                 const isDone = done(h, date);
-                return `<div class="exercise ${isDone ? 'is-done' : ''}"><button class="habit-check" data-action="toggle-habit" data-id="${h.id}" data-date="${date}" aria-label="${esc(h.name)}" aria-pressed="${isDone}" ${date > today() ? 'disabled' : ''}>${habitSkipped(h, date) ? icon('skip') : isDone ? icon('check') : ''}</button><button class="exercise-content" data-action="habit-detail" data-id="${h.id}" data-date="${date}"><strong>${esc(h.name)}</strong>${habitSkipped(h, date) ? `<small>${esc(t('habit_skipped'))}</small>` : ''}<span>${h.scheduled_time?.slice(0, 5) || ''} <span class="separator">|</span> ${esc(h.description)}</span></button></div>`;
+                return `<div class="exercise ${isDone ? 'is-done' : ''}"><button class="habit-check" data-action="toggle-habit" data-id="${h.id}" data-date="${date}" aria-label="${esc(h.name)}" aria-pressed="${isDone}" ${date > today() ? 'disabled' : ''}>${isDone ? icon('check') : ''}</button><button class="exercise-content" data-action="habit-detail" data-id="${h.id}" data-date="${date}"><strong>${esc(h.name)}</strong><span>${h.scheduled_time?.slice(0, 5) || ''} <span class="separator">|</span> ${esc(h.description)}</span></button></div>`;
               })
               .join('')
           : `<p class="empty-day">${t('no_due')}</p>`
-      }</div><footer><strong>${items.filter((h) => done(h, date)).length} / ${items.filter(h => !habitSkipped(h, date)).length} ${t('completed').toLowerCase()}</strong><button class="text-btn" data-action="weight" data-date="${date}" ${date > today() ? 'disabled' : ''}>${t('weight')}: ${w ? Number(w.weight_kg) : '—'}</button></footer></section>`;
+      }</div><footer><strong>${items.filter((h) => done(h, date)).length} / ${items.length} ${t('completed').toLowerCase()}</strong><button class="text-btn" data-action="weight" data-date="${date}" ${date > today() ? 'disabled' : ''}>${t('weight')}: ${w ? Number(w.weight_kg) : '—'}</button></footer></section>`;
     }).join(''),
   });
 }

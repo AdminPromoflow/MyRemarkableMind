@@ -54,7 +54,6 @@ function progressReport(period, date, categoryId = '', data = S.data) {
   for (let day = start; day <= end && day <= cutoff; day = shift(day, 1)) {
     for (const entry of selected) {
       const log = entry.kind === 'habit' ? habitLogs.get(`${entry.id}:${day}`) : null;
-      if (Number(log?.skipped)) continue;
       // Archived habits have no archive date: retain recorded days, never invent missed days.
       if (entry.kind === 'habit' && entry.status === 'archived' && !log) continue;
       if (!scheduled(entry, day)) continue;

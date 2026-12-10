@@ -169,7 +169,7 @@ final class Habits extends BaseModel
         return Schedule::occurs($h, $date);
     }
 
-    private function trackableOccurrence(array $d): array
+    public function complete(array $d): void
     {
         $h = $this->habit((int) ($d['habit_id'] ?? 0), 'participant', true);
         if (isset($d['user_id']) && (int) $d['user_id'] !== $this->uid()) {
@@ -194,29 +194,6 @@ final class Habits extends BaseModel
                 fail('error_date');
             }
         }
-        return [$h, $date];
-    }
-
-    public function skipHabit(array $d): void
-    {
-        [$h, $date] = $this->trackableOccurrence($d);
-        if (!isset($d['skipped']) || !is_bool($d['skipped'])) fail('error_validation');
-        $key = [$h['id'], $this->uid(), $date];
-        if ($d['skipped']) {
-            // Keep any previous amount and note so undo restores the original record.
-            $this->db->run(
-                'INSERT INTO habit_completions(habit_id,user_id,completed_on,amount,goal_at_time,skipped) VALUES (?,?,?,0,?,1) ON DUPLICATE KEY UPDATE skipped=1',
-                [...$key, $h['goal']],
-            );
-        } else {
-            $this->db->run('DELETE FROM habit_completions WHERE habit_id=? AND user_id=? AND completed_on=? AND skipped=1 AND amount=0', $key);
-            $this->db->run('UPDATE habit_completions SET skipped=0 WHERE habit_id=? AND user_id=? AND completed_on=? AND skipped=1', $key);
-        }
-    }
-
-    public function complete(array $d): void
-    {
-        [$h, $date] = $this->trackableOccurrence($d);
         $amount = Validate::number($d['amount'] ?? $h['goal']);
         $note = Validate::text($d, 'note', 1000, false);
         if ($amount === 0.0) {
@@ -226,7 +203,7 @@ final class Habits extends BaseModel
             );
         } else {
             $this->db->run(
-                'INSERT INTO habit_completions(habit_id,user_id,completed_on,amount,goal_at_time,note) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE amount=VALUES(amount),note=VALUES(note),skipped=0',
+                'INSERT INTO habit_completions(habit_id,user_id,completed_on,amount,goal_at_time,note) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE amount=VALUES(amount),note=VALUES(note)',
                 [$h['id'], $this->uid(), $date, $amount, $h['goal'], $note],
             );
         }

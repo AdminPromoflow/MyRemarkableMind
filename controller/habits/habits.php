@@ -13,7 +13,6 @@ final class HabitsController
             'archiveHabit' => $model->archiveHabit($data),
             'deleteHabit' => $model->deleteHabit($data),
             'complete' => $model->complete($data),
-            'skipHabit' => $model->skipHabit($data),
             default => fail('error_not_found', 404),
         };
     }

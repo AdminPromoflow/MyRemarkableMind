@@ -74,7 +74,7 @@ async function habitDetail(id) {
     .reverse();
   openModal(
     'habits',
-    `<div class="detail-heading"><span class="category-icon" style="background:${esc(h.color)}">${icon(h.icon)}</span><div><h2>${esc(h.name)}</h2><p>${esc(habitCategory(h))} · ${esc(h.owner_name)}</p></div>${badge(h.permission === 'owner' ? 'private' : h.permission)}</div><p class="preserve-lines">${esc(h.description)}</p><div class="detail-facts"><span>${icon('calendar')}${esc(scheduleLabel(h))}</span><span>${icon('clock')}${h.scheduled_time?.slice(0, 5) || '—'}</span><span>${t('goal')}: ${goalLabel(h)}</span></div><div class="detail-actions">${['owner', 'editor'].includes(h.permission) ? `<button class="btn secondary" data-action="edit-habit" data-id="${h.id}">${icon('edit')}${t('edit')}</button>` : ''}${h.permission === 'owner' ? `<button class="btn secondary" data-action="share-habit" data-id="${h.id}">${icon('sharing')}${t('share_habit')}</button><button class="text-btn" data-action="archive-habit" data-id="${h.id}">${t(h.status === 'archived' ? 'restore' : 'archive')}</button>` : ''}<button class="text-btn" data-action="group" data-id="${h.id}">${t('group_progress')}</button></div>${habitSkipped(h, S.date) ? `<p class="info-line">${icon('skip')}${esc(t('habit_skipped_hint'))}</p>` : ''}${can ? `<form class="progress-form" data-form="complete"><h3>${t('record_progress')} · ${fmt(S.date)}</h3><input type="hidden" name="habit_id" value="${h.id}"><input type="hidden" name="date" value="${S.date}">${field('amount', 'amount', 'number', c?.amount || h.goal, { required: true, min: 0, max: 999999, step: 0.01 })}${textarea('note', 'note', c?.note || '')}<p class="field-help">${t('notes_private')}</p>${formFooter()}</form>` : ''}<h3>${t('my_history')}</h3>${history.length ? `<div class="history-list">${history.map((c) => `<div><span>${fmt(c.completed_on, { year: 'numeric', month: 'short', day: 'numeric' })}</span><strong>${Number(c.skipped) ? esc(t('habit_skipped')) : `${Number(c.amount)} / ${Number(c.goal_at_time)}`}</strong>${c.note ? `<p>${esc(c.note)}</p>` : ''}</div>`).join('')}</div>` : `<p class="muted">${t('no_history')}</p>`}`,
+    `<div class="detail-heading"><span class="category-icon" style="background:${esc(h.color)}">${icon(h.icon)}</span><div><h2>${esc(h.name)}</h2><p>${esc(habitCategory(h))} · ${esc(h.owner_name)}</p></div>${badge(h.permission === 'owner' ? 'private' : h.permission)}</div><p class="preserve-lines">${esc(h.description)}</p><div class="detail-facts"><span>${icon('calendar')}${esc(scheduleLabel(h))}</span><span>${icon('clock')}${h.scheduled_time?.slice(0, 5) || '—'}</span><span>${t('goal')}: ${goalLabel(h)}</span></div><div class="detail-actions">${['owner', 'editor'].includes(h.permission) ? `<button class="btn secondary" data-action="edit-habit" data-id="${h.id}">${icon('edit')}${t('edit')}</button>` : ''}${h.permission === 'owner' ? `<button class="btn secondary" data-action="share-habit" data-id="${h.id}">${icon('sharing')}${t('share_habit')}</button><button class="text-btn" data-action="archive-habit" data-id="${h.id}">${t(h.status === 'archived' ? 'restore' : 'archive')}</button>` : ''}<button class="text-btn" data-action="group" data-id="${h.id}">${t('group_progress')}</button></div>${can ? `<form class="progress-form" data-form="complete"><h3>${t('record_progress')} · ${fmt(S.date)}</h3><input type="hidden" name="habit_id" value="${h.id}"><input type="hidden" name="date" value="${S.date}">${field('amount', 'amount', 'number', c?.amount || h.goal, { required: true, min: 0, max: 999999, step: 0.01 })}${textarea('note', 'note', c?.note || '')}<p class="field-help">${t('notes_private')}</p>${formFooter()}</form>` : ''}<h3>${t('my_history')}</h3>${history.length ? `<div class="history-list">${history.map((c) => `<div><span>${fmt(c.completed_on, { year: 'numeric', month: 'short', day: 'numeric' })}</span><strong>${Number(c.amount)} / ${Number(c.goal_at_time)}</strong>${c.note ? `<p>${esc(c.note)}</p>` : ''}</div>`).join('')}</div>` : `<p class="muted">${t('no_history')}</p>`}`,
     true
   );
 }
@@ -87,7 +87,6 @@ class HabitsPage extends PageController {
       'edit-habit',
       'habit-detail',
       'toggle-habit',
-      'skip-habit',
       'archive-habit',
       'templates',
       'use-template',
@@ -107,23 +106,6 @@ class HabitsPage extends PageController {
         if (el.dataset.date) S.date = el.dataset.date;
         await habitDetail(id);
         break;
-      case 'skip-habit': {
-        if (S.busy) return;
-        const h = S.data.habits.find(h => Number(h.id) === id), date = el.dataset.date || S.date;
-        if (!h) return;
-        const skipped = !habitSkipped(h, date);
-        S.busy = true;
-        el.disabled = true;
-        try {
-          await this.makeRequest('skipHabit', {habit_id:id, date, skipped});
-          await refresh();
-          toast(t(skipped ? 'habit_skipped_toast' : 'habit_restored_toast'));
-        } finally {
-          S.busy = false;
-          el.disabled = false;
-        }
-        break;
-      }
       case 'toggle-habit': {
         if (S.busy) return;
         S.busy = true;

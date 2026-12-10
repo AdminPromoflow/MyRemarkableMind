@@ -209,7 +209,7 @@ class MindSpacePDF {
     this.text(`${t('date')}: ${date}`, 11, 6);
     if (!habits.length) { this.text(t('ms_pdf_empty')); return; }
     this.table([[t('habit_name'), t('category'), t('goal'), t('status')]], habits.map(habit => [
-      habit.name, habitCategory(habit), goalLabel(habit), t(habitSkipped(habit, date) ? 'habit_skipped' : done(habit, date) ? 'completed' : 'pending'),
+      habit.name, habitCategory(habit), goalLabel(habit), t(done(habit, date) ? 'completed' : 'pending'),
     ]));
   }
 
