@@ -1,0 +1,50 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+function setup(url='http://localhost/?item=4&life_event=9') {
+  const context=vm.createContext({URL,location:{href:url},S:{data:{habits:[]}},t:key=>key,
+    esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
+    PageController:class{},document:{addEventListener(){}},pageControllers:{},toast:()=>{}});
+  for(const path of ['view/mindspace/link-targets.js','view/home/diagram-links.js','view/life/life.js','view/mindspace/files.js'])vm.runInContext(fs.readFileSync(path,'utf8'),context);
+  return {context,Targets:vm.runInContext('MindSpaceLinkTargets',context),Links:vm.runInContext('DiagramLinks',context),Life:vm.runInContext('LifePage',context),Files:vm.runInContext('MindSpaceFiles',context)};
+}
+test('all document kinds remain valid whole destinations; internal events and files belong to their document',()=>{
+  const {Targets}=setup();
+  for(const kind of ['folder','notes','spreadsheet','kanban','habits','life','files','goal'])assert.equal(Targets.valid({kind},null),true);
+  const life={kind:'life',link_targets:[{id:9,name:'A milestone',occurred_on:'2026-12-11'}]};
+  const files={kind:'files',link_targets:[{id:8,parent_id:null,kind:'folder',name:'Photos'},{id:9,parent_id:8,kind:'image',name:'Photo <1>'}]};
+  assert.equal(Targets.valid(life,{type:'event',id:'9'}),true);
+  assert.equal(Targets.valid(files,{type:'file',id:'9'}),true);
+  for(const target of [{type:'file',id:'9'},{type:'event',id:'8'},{type:'event',id:9},{type:'event',id:'09'}])assert.equal(Targets.valid(life,target),false);
+  assert.equal(Targets.valid(files,{type:'event',id:'9'}),false);
+  assert.equal(Targets.choices(files)[1].label,'Photos / Photo <1>');
+  assert.match(Targets.preview(life),/data-link-target="9"/);
+  assert.match(Targets.preview(files),/Photo &lt;1>/);
+});
+test('destination tree keeps nested library entries and board cards under their actual columns',()=>{
+  const {Links}=setup();
+  const files={key:'item:5',kind:'files',link_targets:[{id:1,parent_id:null,kind:'folder',name:'Parent'},{id:2,parent_id:1,kind:'folder',name:'Nested'},{id:3,parent_id:2,kind:'pdf',name:'Receipt'}]};
+  const parts=Links.destinationParts(files);
+  assert.equal(parts.length,1);assert.equal(parts[0].children[0].children[0].part.id,'3');
+  const picker=Object.create(Links.prototype);picker.home={mindspace:{kindIcon:()=>''}};
+  const html=picker.destinationTreeHtml(parts,'part:item:5:file:3',item=>item.name);
+  assert.match(html,/data-link-document="item:5" data-link-part="3" data-link-type="file" aria-pressed="true"/);
+  const board=Links.destinationParts({key:'item:6',kind:'kanban',content:{cards:[{id:'card1',title:'Task',status:'todo'}]}});
+  assert.equal(board[0].part.id,'backlog');assert.equal(board[0].children[0].part.id,'card1');
+  assert.equal(board[1].children.length,0);
+});
+test('life event arrivals clear filters that could hide the event and do not override subsequent browsing',()=>{
+  const {Life}=setup();const life=Object.create(Life.prototype),state={tab:'notes',mode:'panorama',year:'2020',search:'hidden',kind:'plan',groupMember:'8'};
+  life.state=()=>state;
+  life.prepareLinkArrival({item_id:4,events:[{id:9}]});
+  assert.deepEqual(state,{tab:'history',mode:'diary',year:'',search:'',kind:'',groupMember:'all',selected:9});
+  state.tab='about';life.prepareLinkArrival({item_id:4,events:[{id:9}]});assert.equal(state.tab,'about');
+});
+test('file arrival opens the right nested folder and reader once, while folder arrival stays in the library',async()=>{
+  for(const [id,folder,opened] of [['3',2,3],['2',2,null]]){
+    const {Files}=setup(`http://localhost/?item=5&file=${id}`);const files=new Files({});let read=null,painted=0;
+    Object.assign(files,{key:'owner:5',entries:[{id:2,parent_id:1,kind:'folder'},{id:3,parent_id:2,kind:'image'}],root:{querySelector:()=>null},paint:()=>painted++,reader:async entry=>{read=entry.id;}});
+    await files.arrive();await files.arrive();assert.equal(files.folderId,folder);assert.equal(read,opened);assert.equal(painted,1);
+  }
+});

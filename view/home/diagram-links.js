@@ -201,7 +201,7 @@ class DiagramLinks {
     return `<ul>${branch.map(item => {
       const name = `${this.home.mindspace.kindIcon(item.kind === 'space' ? 'folder' : item.kind)}<span>${esc(item.name)}</span>`;
       const choice = item.kind === 'space' ? `<span class="diagram-link-tree-space">${name}</span>`
-        : `<button type="button" class="diagram-link-tree-choice" data-link-document="${esc(item.documentKey || item.key)}" ${item.part ? `data-link-part="${esc(item.part.id)}" data-link-type="${item.part.type}"` : ''} aria-pressed="${item.key === selected}" title="${esc(item.part ? item.name : label(item))}">${name}<small>${esc(t(item.part ? item.part.type === 'topic' ? 'diagram_link_topic' : `ms_link_${item.part.type}` : `ms_kind_${item.kind}`))}</small></button>`;
+        : `<button type="button" class="diagram-link-tree-choice" data-link-document="${esc(item.documentKey || item.key)}"${item.part ? ` data-link-part="${esc(item.part.id)}" data-link-type="${item.part.type}"` : ''} aria-pressed="${item.key === selected}" title="${esc(item.part ? item.name : label(item))}">${name}<small>${esc(t(item.part ? item.part.type === 'topic' ? 'diagram_link_topic' : `ms_link_${item.part.type}` : `ms_kind_${item.kind}`))}</small></button>`;
       return `<li>${item.children.length ? `<details data-link-branch><summary><span class="diagram-link-tree-arrow" aria-hidden="true">›</span>${choice}</summary>${this.destinationTreeHtml(item.children,selected,label)}</details>` : `<div class="diagram-link-tree-leaf">${choice}</div>`}</li>`;
     }).join('')}</ul>`;
   }

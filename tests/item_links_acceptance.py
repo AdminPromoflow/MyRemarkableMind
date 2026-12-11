@@ -27,7 +27,7 @@ def run(owner, other, guest, check):
     def link(item, type=None, key=None):
         return dict(item_id=item['id'], target=dict(type=type, id=key) if type else None)
 
-    targets = {kind: create(kind) for kind in ['folder', 'notes', 'spreadsheet', 'kanban', 'scrum', 'habits']}
+    targets = {kind: create(kind) for kind in ['folder', 'notes', 'spreadsheet', 'kanban', 'scrum', 'habits', 'life', 'files']}
     for item in targets.values():
         saved = save(link(item))
         assert saved['nodes'][0]['link'] == current()['nodes'][0]['link'] == link(item)
@@ -39,6 +39,46 @@ def run(owner, other, guest, check):
         target = link(sheet, 'cell', address)
         assert save(target)['nodes'][0]['link'] == current()['nodes'][0]['link'] == target
     check(True, 'Cell links persist formulas, empty cells and the AZ200 sheet boundary')
+
+    profile = owner.request('saveLifeEvent', dict(profile_id=targets['life']['id'],
+        client_key=str(uuid.uuid4()), title='Linked life event', occurred_on='2026-12-11',
+        date_precision='day', kind='experience', description='Private event body', ratings=[]))
+    event_id = str(profile['saved_event_id'])
+    folder = owner.request('createLibraryFolder', dict(id=targets['files']['id'], name='Linked folder', client_key=str(uuid.uuid4())))
+    nested = owner.request('createLibraryFolder', dict(id=targets['files']['id'], name='Nested folder', parent_id=folder['id'], client_key=str(uuid.uuid4())))
+    for target in [link(targets['life'], 'event', event_id), link(targets['files'], 'file', str(folder['id'])), link(targets['files'], 'file', str(nested['id']))]:
+        assert save(target)['nodes'][0]['link'] == current()['nodes'][0]['link'] == target
+    check(True, 'Life events and nested library entries persist as precise link targets')
+    catalog = owner.request('mindspace', module='mindspaces')['items']
+    life_targets = next(item for item in catalog if item['id'] == targets['life']['id'])['link_targets']
+    file_targets = next(item for item in catalog if item['id'] == targets['files']['id'])['link_targets']
+    assert life_targets == [dict(id=int(event_id), name='Linked life event', occurred_on='2026-12-11')]
+    assert next(row for row in file_targets if row['id'] == nested['id'])['parent_id'] == folder['id']
+    assert all('bytes' not in row for row in file_targets)
+    assert not any(item['id'] in [targets['life']['id'], targets['files']['id']] for item in other.request('mindspace', module='mindspaces')['items'])
+    check(True, 'Destination metadata contains owned names and ancestry, without event bodies or file bytes')
+    other_profile = create('life', other)
+    other_event = other.request('saveLifeEvent', dict(profile_id=other_profile['id'], client_key=str(uuid.uuid4()), title='Private event', occurred_on='2026-12-11', date_precision='day', kind='experience', ratings=[]))
+    other_library = create('files', other)
+    other_folder = other.request('createLibraryFolder', dict(id=other_library['id'], name='Private file folder', client_key=str(uuid.uuid4())))
+    before = current()
+    for target in [link(targets['life'],'event',str(other_event['saved_event_id'])), link(other_profile,'event',str(other_event['saved_event_id'])),
+                   link(targets['files'],'file',str(other_folder['id'])), link(other_library,'file',str(other_folder['id'])),
+                   link(targets['files'],'event',event_id), link(targets['notes'],'event',event_id), link(targets['life'],'file',str(folder['id'])),
+                   link(targets['life'],'event','0'), link(targets['files'],'file','01')]:
+        save(target,422)
+        assert current() == before
+    check(True, 'Foreign, cross-document, wrong-kind and malformed event/file destinations are rejected atomically')
+    save(link(targets['life'],'event',event_id))
+    event = next(row for row in profile['events'] if row['id'] == int(event_id))
+    owner.request('deleteLifeEvent', dict(id=event['id'], version=event['version']))
+    save(None)
+    save(link(targets['life'],'event',event_id),422)
+    save(link(targets['files'],'file',str(nested['id'])))
+    owner.request('deleteLibraryEntry',dict(id=targets['files']['id'],entry_id=folder['id']))
+    save(None)
+    save(link(targets['files'],'file',str(nested['id'])),422)
+    check(True, 'Deleted events and files cannot receive new links, including removed folder descendants')
 
     for kind in ['kanban', 'scrum']:
         card_id = str(uuid.uuid4())

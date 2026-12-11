@@ -37,11 +37,28 @@ class MindSpaceFiles {
       const result = await this.request('libraryEntries', null, ctx);
       if (root !== this.root || !root.isConnected) return;
       this.entries = result.entries; this.limit = result.upload_limit;
+      this.space.active.link_targets = this.entries;
+      const item = this.space.allItems().find(item => item.id === ctx.id);
+      if (item) item.link_targets = this.entries;
       if (this.folderId && !this.entries.some(entry => entry.id === this.folderId)) this.folderId = null;
       this.paint();
+      await this.arrive();
     } catch (error) {
       if (root === this.root && root.isConnected) root.innerHTML = `<div class="ms-empty"><p role="alert">${esc(error.message)}</p><button class="btn secondary" data-files-action="refresh">${esc(t('files_retry'))}</button></div>`;
     }
+  }
+  async arrive() {
+    const id = new URL(location.href).searchParams.get('file'), marker = `${this.key}:${id}`;
+    if (!id || this.linkArrival === marker) return;
+    this.linkArrival = marker;
+    const entry = this.entries.find(entry => String(entry.id) === id);
+    if (!entry) { toast(t('error_diagram_link_missing'), true); return; }
+    this.folderId = entry.kind === 'folder' ? entry.id : entry.parent_id;
+    this.paint();
+    const element = this.root.querySelector(`[data-ms-file="${entry.id}"]`) || this.root.querySelector('.files-path');
+    element?.classList.add('ms-link-target');
+    element?.setAttribute('tabindex','-1'); element?.focus({preventScroll:true}); element?.scrollIntoView({block:'center'});
+    if (entry.kind !== 'folder') await this.reader(entry);
   }
   path() {
     const path = []; let current = this.entries.find(entry => entry.id === this.folderId);
@@ -50,6 +67,7 @@ class MindSpaceFiles {
   }
   paint() {
     const edit = this.space.can('edit'), remove = this.space.can('delete');
+    const returns = this.space.targetReturnLinks('file');
     const entries = MindSpaceFiles.sorted(this.entries.filter(entry => entry.parent_id === this.folderId), this.order);
     const date = value => new Intl.DateTimeFormat(S.language === 'es' ? 'es-CO' : 'en-US', {dateStyle:'medium',timeStyle:'short',timeZone:S.user?.timezone || 'America/Bogota'}).format(new Date(value.replace(' ', 'T') + 'Z'));
     this.folders.set(this.key, this.folderId);
@@ -59,12 +77,12 @@ class MindSpaceFiles {
       <button class="btn secondary" data-files-action="folder">${icon('folder')}${esc(t('files_new_folder'))}</button>
       <input type="file" data-files-upload accept="${MindSpaceFiles.accept}" multiple hidden>` : ''}</div>
       <label class="files-sort"><span>${esc(t('files_sort'))}</span><select data-files-sort><option value="newest" ${this.order === 'newest' ? 'selected' : ''}>${esc(t('files_newest'))}</option><option value="oldest" ${this.order === 'oldest' ? 'selected' : ''}>${esc(t('files_oldest'))}</option></select></label></div>
-      <nav class="files-path" aria-label="${esc(t('ms_folder_path'))}"><button data-files-action="open" data-entry="0">${esc(t('ms_kind_files'))}</button>${this.path().map(entry => `<span aria-hidden="true">/</span><button data-files-action="open" data-entry="${entry.id}">${esc(entry.name)}</button>`).join('')}</nav>
+      <nav class="files-path" aria-label="${esc(t('ms_folder_path'))}"><button data-files-action="open" data-entry="0">${esc(t('ms_kind_files'))}</button>${this.path().map(entry => `<span aria-hidden="true">/</span><button data-files-action="open" data-entry="${entry.id}">${esc(entry.name)}</button>`).join('')}${returns.get(String(this.folderId)) || ''}</nav>
       <p class="files-hint">${esc(t('files_supported', {size:MindSpaceFiles.size(this.limit)}))}</p>
-      ${entries.length ? `<div class="files-grid">${entries.map(entry => `<article class="files-card files-card-${entry.kind}">
+      ${entries.length ? `<div class="files-grid">${entries.map(entry => `<article class="files-card files-card-${entry.kind}" data-ms-file="${entry.id}" tabindex="-1">
         <button class="files-open" data-files-action="open" data-entry="${entry.id}"><span class="files-preview">${entry.kind === 'image' ? `<img src="${esc(this.url(entry))}" alt="" loading="lazy">` : `${icon(entry.kind === 'folder' ? 'folder' : 'book')}${entry.kind === 'pdf' ? '<b>PDF</b>' : ''}`}</span><strong>${esc(entry.name)}</strong><span class="files-meta"><time datetime="${entry.created_at.replace(' ', 'T')}Z">${esc(date(entry.created_at))}</time>${entry.kind !== 'folder' ? `<span>${MindSpaceFiles.size(entry.size_bytes)}</span>` : ''}</span></button>
         <div class="files-card-tools">${entry.kind !== 'folder' ? `<a class="text-btn" href="${esc(this.url(entry, true))}" download>${esc(t('files_download'))}</a>` : ''}${edit ? `<button class="text-btn" data-files-action="rename" data-entry="${entry.id}" aria-label="${esc(t('ms_rename') + ': ' + entry.name)}">${esc(t('ms_rename'))}</button>` : ''}${remove ? `<button class="text-btn danger" data-files-action="delete" data-entry="${entry.id}" aria-label="${esc(t('delete') + ': ' + entry.name)}">${esc(t('delete'))}</button>` : ''}</div>
-      </article>`).join('')}</div>` : `<div class="ms-empty files-empty">${icon('folder')}<h3>${esc(t('files_empty'))}</h3><p>${esc(t('files_empty_hint'))}</p></div>`}`;
+        ${returns.get(String(entry.id)) || ''}</article>`).join('')}</div>` : `<div class="ms-empty files-empty">${icon('folder')}<h3>${esc(t('files_empty'))}</h3><p>${esc(t('files_empty_hint'))}</p></div>`}`;
   }
   async action(button) {
     const action = button.dataset.filesAction;
@@ -228,7 +246,7 @@ class MindSpaceFiles {
   }
   async reader(entry) {
     const ctx = {...this.ctx};
-    openModal('files_preview', `<div class="files-reader-content"><div class="files-reader-heading"><strong>${esc(entry.name)}</strong><a class="btn secondary" href="${esc(this.url(entry,true,ctx))}" download>${esc(t('files_download'))}</a></div><div class="files-reader-body"><p role="status">${esc(t('files_loading'))}</p></div></div>`,true);
+    openModal('files_preview', `<div class="files-reader-content"><div class="files-reader-heading"><strong>${esc(entry.name)}</strong>${this.space.targetReturnLinks('file').get(String(entry.id)) || ''}<a class="btn secondary" href="${esc(this.url(entry,true,ctx))}" download>${esc(t('files_download'))}</a></div><div class="files-reader-body"><p role="status">${esc(t('files_loading'))}</p></div></div>`,true);
     const dialog = document.getElementById('modal'), host = dialog.querySelector('.files-reader-body');
     dialog.classList.add('files-reader');
     if (entry.kind === 'image') { host.innerHTML = `<img class="files-image-full" src="${esc(this.url(entry,false,ctx))}" alt="${esc(entry.name)}">`; return; }

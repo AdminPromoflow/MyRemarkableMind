@@ -543,7 +543,7 @@ class MindSpace extends PageController {
     else url.searchParams.set('item', item.id);
     if (spaceId) this.rememberTree(`space-${item?.mindspace_id || spaceId}`, true);
     for (const folder of this.pathTo(item?.kind === 'folder' ? item.id : item?.parent_id, item?.mindspace_id || spaceId)) this.rememberTree(`item-${folder.id}`, true);
-    if (target && ['cell','card','column','habit','topic','event','file'].includes(target.type)) url.searchParams.set(MindSpaceLinkTargets.parameter(target.type), target.id);
+    if (target && ['cell','card','column','habit','topic','event','file'].includes(target.type)) url.searchParams.set(target.type === 'event' ? 'life_event' : target.type, target.id);
     // The creation request has finished; do not trigger beforeunload for its form.
     this.busy = false;
     if (S.sharedWorkspace) {

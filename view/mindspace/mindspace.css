@@ -304,6 +304,9 @@ body[data-theme='dark'] .ms-sheet .ms-month-start > * { border-top-color: hsl(va
 .mindspace-panel .ms-link-target { outline: 3px solid var(--purple-dark); outline-offset: -3px; background: var(--lavender-wash); scroll-margin: 40px; }
 .ms-sheet-cell, .ms-card, .ms-habit { position: relative; }
 .ms-target-return { position: absolute; right: 2px; bottom: 2px; }
+.life-event-body > header > .ms-target-return, .files-path > .ms-target-return, .files-reader-heading > .ms-target-return { position:static; flex:none; }
+.files-card { position:relative; }
+.files-card:has(> .ms-target-return) { padding-bottom:32px; }
 .ms-sheet-cell.has-return input { padding-right: 32px; }
 .ms-card:has(.ms-target-return) { padding-bottom: 34px; }
 .ms-habit:has(.ms-target-return) { padding-right: 42px; }

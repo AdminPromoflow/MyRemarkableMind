@@ -786,3 +786,21 @@ test('deleting the final space clears its URL and leaves no synthetic replacemen
   const url=new URL(f.location.assigned);assert.equal(url.searchParams.has('space'),false);assert.equal(url.searchParams.get('folder'),'0');
   assert.equal(f.space.spaces().length,0);assert.equal(f.space.allItems().length,0);assert.equal(f.space.explorer(),'');
 });
+
+test('life-event and file return arrows identify the exact source and clear destination parameters on return',async()=>{
+  for(const type of ['event','file']) {
+    const {space,state,home,location}=cellReturnFixture();
+    space.active.kind=type==='event'?'life':'files';space.active.link_targets=[{id:9,name:'Destination'}];
+    space.draft={};space.active.content={};space.baseline='{}';
+    state.data.diagrams[0].nodes[0].link.target={type,id:'9'};
+    const arrow=space.targetReturnLinks(type).get('9');
+    assert.match(arrow,new RegExp(`data-target-type="${type}" data-target-id="9"`));
+    assert.match(arrow,/Budget topic/);
+    home.makeRequest=async()=>state.data.diagrams;
+    location.href=`http://localhost/?item=3&file=9&life_event=9&cell=B3`;
+    await space.returnToLink({dataset:{diagram:'10',node:'root',targetType:type,targetId:'9'}});
+    const next=new URL(location.assigned);
+    assert.equal(next.searchParams.get('topic'),'root');
+    for(const parameter of ['file','life_event','cell'])assert.equal(next.searchParams.has(parameter),false);
+  }
+});
