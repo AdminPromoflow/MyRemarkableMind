@@ -536,14 +536,14 @@ class MindSpace extends PageController {
   navigateTo(item, spaceId = this.spaceId(), target = null) {
     this.rememberTab(item);
     const url = new URL(location.href);
-    for (const key of ['diagram','topic','item','folder','space','cell','card','column','habit']) url.searchParams.delete(key);
+    for (const key of ['diagram','topic','item','folder','space','cell','card','column','habit','file','life_event']) url.searchParams.delete(key);
     if (item?.mindspace_id || spaceId) url.searchParams.set('space', item?.mindspace_id || spaceId);
     if (!item || item.kind === 'folder') url.searchParams.set('folder', String(item?.id || 0));
     else if (item.kind === 'diagram') url.searchParams.set('diagram', item.diagram_id);
     else url.searchParams.set('item', item.id);
     if (spaceId) this.rememberTree(`space-${item?.mindspace_id || spaceId}`, true);
     for (const folder of this.pathTo(item?.kind === 'folder' ? item.id : item?.parent_id, item?.mindspace_id || spaceId)) this.rememberTree(`item-${folder.id}`, true);
-    if (target && ['cell','card','column','habit','topic'].includes(target.type)) url.searchParams.set(target.type, target.id);
+    if (target && ['cell','card','column','habit','topic','event','file'].includes(target.type)) url.searchParams.set(MindSpaceLinkTargets.parameter(target.type), target.id);
     // The creation request has finished; do not trigger beforeunload for its form.
     this.busy = false;
     if (S.sharedWorkspace) {

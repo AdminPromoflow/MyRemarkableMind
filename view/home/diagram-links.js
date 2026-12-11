@@ -201,9 +201,31 @@ class DiagramLinks {
     return `<ul>${branch.map(item => {
       const name = `${this.home.mindspace.kindIcon(item.kind === 'space' ? 'folder' : item.kind)}<span>${esc(item.name)}</span>`;
       const choice = item.kind === 'space' ? `<span class="diagram-link-tree-space">${name}</span>`
-        : `<button type="button" class="diagram-link-tree-choice" data-link-document="${esc(item.key)}" aria-pressed="${item.key === selected}" title="${esc(label(item))}">${name}<small>${esc(t(`ms_kind_${item.kind}`))}</small></button>`;
+        : `<button type="button" class="diagram-link-tree-choice" data-link-document="${esc(item.documentKey || item.key)}" ${item.part ? `data-link-part="${esc(item.part.id)}" data-link-type="${item.part.type}"` : ''} aria-pressed="${item.key === selected}" title="${esc(item.part ? item.name : label(item))}">${name}<small>${esc(t(item.part ? item.part.type === 'topic' ? 'diagram_link_topic' : `ms_link_${item.part.type}` : `ms_kind_${item.kind}`))}</small></button>`;
       return `<li>${item.children.length ? `<details data-link-branch><summary><span class="diagram-link-tree-arrow" aria-hidden="true">›</span>${choice}</summary>${this.destinationTreeHtml(item.children,selected,label)}</details>` : `<div class="diagram-link-tree-leaf">${choice}</div>`}</li>`;
     }).join('')}</ul>`;
+  }
+
+  static destinationParts(document) {
+    const choice = (type, id, name, kind = document.kind) => ({key:`part:${document.key}:${type}:${id}`, documentKey:document.key, part:{type,id:String(id)}, name, kind, children:[]});
+    if (document.kind === 'diagram') return (document.nodes || []).map(node => choice('topic', node.id, node.text || t('diagram_link_untitled')));
+    if (document.kind === 'files') {
+      const nodes = new Map((document.link_targets || []).map(entry => [entry.id, choice('file',entry.id,entry.name,entry.kind === 'folder' ? 'folder' : 'files')]));
+      const roots = [];
+      for (const entry of document.link_targets || []) {
+        const node = nodes.get(entry.id), parent = nodes.get(entry.parent_id), seen = new Set([entry.id]);
+        let cyclic = false;
+        for (let ancestor = entry.parent_id; ancestor;) {
+          if (seen.has(ancestor)) { cyclic = true; break; }
+          seen.add(ancestor); ancestor = document.link_targets.find(item => item.id === ancestor)?.parent_id;
+        }
+        if (parent && !cyclic) parent.children.push(node); else roots.push(node);
+      }
+      return roots;
+    }
+    if (MindSpaceLinkTargets.statuses(document).length) return MindSpaceLinkTargets.choices(document,undefined,'column').map(column => ({...choice('column',column.id,column.label),
+      children:(document.content.cards || []).filter(card => MindSpaceLinkTargets.status(card) === column.id).map(card => choice('card',card.id,card.title))}));
+    return MindSpaceLinkTargets.choices(document).map(part => choice(MindSpaceLinkTargets.type(document),part.id,part.label));
   }
 
   showPicker(node, diagrams, generation, items = []) {
@@ -226,14 +248,15 @@ class DiagramLinks {
       const path = entry && home.mindspace.enabled() ? [home.mindspace.spaceName(entry.mindspace_id), ...home.mindspace.pathTo(entry.parent_id, entry.mindspace_id).map(folder => folder.name)].join(' / ') : '';
       return [path, t(`ms_kind_${item.kind}`), item.name].filter(Boolean).join(' · ');
     };
-    const tree = DiagramLinks.destinationTree(documents,items,home.mindspace.spaces());
+    const addParts = branch => branch.map(item => ({...item,children:[...addParts(item.children),...DiagramLinks.destinationParts(item)]}));
+    const tree = addParts(DiagramLinks.destinationTree(documents,items,home.mindspace.spaces()));
+    const selectionKey = () => scope === 'whole' || targetType() === 'cell' ? target.key : `part:${target.key}:${targetType()}:${key}`;
     openModal('diagram_option_link', `<form id="diagram-link-form">
       <div class="field diagram-link-destination"><span id="diagram-link-element-label">${esc(t('ms_link_element'))}</span>
         <button type="button" id="diagram-link-diagram" class="diagram-link-destination-trigger" aria-labelledby="diagram-link-element-label diagram-link-element-value" aria-expanded="false" aria-controls="diagram-link-tree-panel"><span id="diagram-link-element-value"></span>${icon('chevronDown')}</button>
-        <button type="button" id="diagram-link-excel" class="btn secondary diagram-link-excel" aria-expanded="false" aria-controls="diagram-link-tree-panel">${icon('table')}${esc(t('ms_link_excel'))}</button>
         <div id="diagram-link-tree-panel" hidden>
           <div class="diagram-link-tree-actions"><button type="button" class="text-btn" data-link-expand="true">${esc(t('ms_link_expand_all'))}</button><button type="button" class="text-btn" data-link-expand="false">${esc(t('ms_link_collapse_all'))}</button></div>
-          <nav class="diagram-link-tree" aria-label="${esc(t('ms_link_element'))}">${this.destinationTreeHtml(tree,target.key,optionLabel)}</nav>
+          <nav class="diagram-link-tree" aria-label="${esc(t('ms_link_element'))}">${this.destinationTreeHtml(tree,selectionKey(),optionLabel)}</nav>
         </div>
       </div>
       <fieldset class="diagram-link-scope"><legend>${esc(t('diagram_link_destination'))}</legend>
@@ -255,8 +278,7 @@ class DiagramLinks {
       ${formFooter('save', node.link ? `<button type="button" class="btn danger" id="diagram-link-remove">${esc(t('diagram_link_remove'))}</button>` : '')}
     </form>`, true);
     const form = document.getElementById('diagram-link-form'), trigger = form.querySelector('#diagram-link-diagram');
-    const treePanel = form.querySelector('#diagram-link-tree-panel'), excel = form.querySelector('#diagram-link-excel');
-    let destinationKind = 'all';
+    const treePanel = form.querySelector('#diagram-link-tree-panel');
     const topic = form.querySelector('#diagram-link-node'), cell = form.querySelector('#diagram-link-cell'), preview = form.querySelector('.diagram-link-preview');
     const valid = () => generation === home.generation && home.nodes.includes(node) && form.isConnected;
     const camera = new DiagramViewport({canInteract: () => valid() && target.kind === 'diagram',
@@ -276,7 +298,10 @@ class DiagramLinks {
     resize.observe(preview);
     const update = () => {
       form.querySelector('#diagram-link-element-value').textContent = optionLabel(target);
-      treePanel.querySelectorAll('[data-link-document]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.linkDocument === target.key)));
+      treePanel.querySelectorAll('[data-link-document]').forEach(button => {
+        const buttonKey = button.dataset.linkPart ? `part:${button.dataset.linkDocument}:${button.dataset.linkType}:${button.dataset.linkPart}` : button.dataset.linkDocument;
+        button.setAttribute('aria-pressed',String(buttonKey === selectionKey()));
+      });
       const type = targetType(), selected = choices().find(item => item.id === key);
       if (!type) scope = 'whole';
       form.querySelectorAll('[name="link-scope"]').forEach(radio => { radio.checked = radio.value === scope; });
@@ -284,8 +309,7 @@ class DiagramLinks {
       form.querySelector('#diagram-link-whole-label').textContent = wholeLabel;
       form.querySelector('#diagram-link-column-option').hidden = !MindSpaceLinkTargets.statuses(target).length;
       form.querySelector('#diagram-link-part-option').hidden = !type;
-      form.querySelector('#diagram-link-part-label').textContent = t(target.kind === 'spreadsheet' ? 'ms_link_excel_cell' : type === 'topic' ? 'diagram_link_topic' : `ms_link_${MindSpaceLinkTargets.type(target)}`);
-      form.querySelector('#diagram-link-hint').textContent = t(target.kind === 'spreadsheet' ? 'ms_link_excel_hint' : 'ms_link_hint');
+      form.querySelector('#diagram-link-part-label').textContent = t(type === 'topic' ? 'diagram_link_topic' : `ms_link_${MindSpaceLinkTargets.type(target)}`);
       form.querySelector('#diagram-link-part-field-label').textContent = t(type === 'topic' ? 'diagram_link_topic' : `ms_link_${type}`);
       form.querySelector('.diagram-link-topic-field').hidden = scope === 'whole' || type === 'cell';
       form.querySelector('.diagram-link-cell-field').hidden = scope !== 'part' || type !== 'cell';
@@ -321,37 +345,24 @@ class DiagramLinks {
     };
     const toggleTree = (open, focus = false) => {
       treePanel.hidden = !open;
-      trigger.setAttribute('aria-expanded',String(open && destinationKind === 'all'));
-      excel.setAttribute('aria-expanded',String(open && destinationKind === 'spreadsheet'));
+      trigger.setAttribute('aria-expanded',String(open));
       if (open) {
         const selected = treePanel.querySelector('[data-link-document][aria-pressed="true"]');
         for (let parent = selected?.parentElement; parent && parent !== treePanel; parent = parent.parentElement) {
           if (parent.matches('details')) parent.open = true;
         }
         selected?.scrollIntoView({block:'nearest'});
-      } else if (focus) (destinationKind === 'spreadsheet' ? excel : trigger).focus();
+      } else if (focus) trigger.focus();
     };
-    const showDestinations = kind => {
-      const open = treePanel.hidden || destinationKind !== kind;
-      destinationKind = kind;
-      const sheets = documents.filter(item => item.kind === 'spreadsheet');
-      const nav = treePanel.querySelector('.diagram-link-tree');
-      nav.innerHTML = kind === 'all' ? this.destinationTreeHtml(tree,target.key,optionLabel)
-        : sheets.length ? this.destinationTreeHtml(sheets.map(item => ({...item,name:optionLabel(item),children:[]})),target.key,item => item.name)
-        : `<p class="muted">${esc(t('ms_link_excel_empty'))}</p>`;
-      nav.setAttribute('aria-label',t(kind === 'spreadsheet' ? 'ms_link_excel' : 'ms_link_element'));
-      treePanel.querySelector('.diagram-link-tree-actions').hidden = kind !== 'all';
-      toggleTree(open);
-    };
-    trigger.addEventListener('click', () => showDestinations('all'));
-    excel.addEventListener('click', () => showDestinations('spreadsheet'));
+    trigger.addEventListener('click', () => toggleTree(treePanel.hidden));
     treePanel.addEventListener('click', event => {
       const expand = event.target.closest('[data-link-expand]');
       if (expand) treePanel.querySelectorAll('details').forEach(branch => { branch.open = expand.dataset.linkExpand === 'true'; });
       const choice = event.target.closest('[data-link-document]');
       if (!choice) return;
       event.preventDefault();
-      target = documents.find(item => item.key === choice.dataset.linkDocument); key = null; scope = 'whole';
+      target = documents.find(item => item.key === choice.dataset.linkDocument);
+      key = choice.dataset.linkPart || null; scope = key ? choice.dataset.linkType === 'column' ? 'column' : 'part' : 'whole';
       toggleTree(false,true); draw();
     });
     form.addEventListener('keydown', event => {

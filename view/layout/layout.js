@@ -157,7 +157,7 @@ async function navigate(view, {taskId} = {}) {
     view = 'overview';
   if (S.mode === 'personal' && ['home', 'mindspaces', 'life', 'calendar','pendings','habits','goals','progress'].includes(view)) {
     const url = new URL(location.href);
-    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'life_id', 'life_event', 'life_return', 'life_analysis']) url.searchParams.delete(key);
+    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'file', 'life_id', 'life_event', 'life_return', 'life_analysis']) url.searchParams.delete(key);
     if (view !== 'home') url.searchParams.set('view', view);
     history.replaceState(null, '', url.href);
     pageControllers.home.reset();

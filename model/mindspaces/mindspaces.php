@@ -118,6 +118,21 @@ final class MindSpacesModel extends BaseModel
         $space ??= ['id' => null, 'name' => 'MindSpace'];
         $space['items'] = array_map(self::response(...), $this->db->all(
             'SELECT i.*,COALESCE(d.name,i.name) AS name,d.version AS diagram_version FROM mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id LEFT JOIN diagrams d ON d.id=i.diagram_id WHERE m.owner_user_id=? ORDER BY i.sort_order,i.id', [$this->uid()]));
+        // Only expose destination names within this owner's catalog; never file bytes
+        // or event descriptions. Shared workspaces filter this catalog by item scope.
+        $targets = [];
+        if (in_array('files', array_column($space['items'], 'kind'), true)) {
+            foreach ($this->db->all('SELECT e.item_id,e.id,e.parent_id,e.kind,e.name FROM library_entries e JOIN mindspace_items i ON i.id=e.item_id JOIN mindspaces m ON m.id=i.mindspace_id WHERE m.owner_user_id=? ORDER BY e.name,e.id', [$this->uid()]) as $entry) {
+                $id = $entry['item_id']; unset($entry['item_id']); $targets[$id][] = $entry;
+            }
+        }
+        if (in_array('life', array_column($space['items'], 'kind'), true)) {
+            foreach ($this->db->all('SELECT e.profile_id,e.id,e.title AS name,e.occurred_on FROM life_events e JOIN mindspace_items i ON i.id=e.profile_id JOIN mindspaces m ON m.id=i.mindspace_id WHERE m.owner_user_id=? ORDER BY e.occurred_on DESC,e.id DESC', [$this->uid()]) as $event) {
+                $id = $event['profile_id']; unset($event['profile_id']); $targets[$id][] = $event;
+            }
+        }
+        foreach ($space['items'] as &$item) if (in_array($item['kind'], ['files','life'], true)) $item['link_targets'] = $targets[$item['id']] ?? [];
+        unset($item);
         $space['spaces'] = $this->db->all("SELECT id,name FROM mindspaces WHERE owner_user_id=? ORDER BY (space_key='home') DESC,name,id", [$this->uid()]);
         return $space;
     }
@@ -184,6 +199,10 @@ final class MindSpacesModel extends BaseModel
         } elseif ($item['kind'] === 'habits' && $target['type'] === 'habit') {
             $valid = in_array((int) $target['id'], $content['habit_ids'], true)
                 && $this->db->one('SELECT id FROM habits WHERE id=? AND owner_user_id=?', [(int) $target['id'], $this->uid()]);
+        } elseif ($item['kind'] === 'life' && $target['type'] === 'event') {
+            $valid = (bool) $this->db->one('SELECT id FROM life_events WHERE id=? AND profile_id=?', [(int) $target['id'], $link['item_id']]);
+        } elseif ($item['kind'] === 'files' && $target['type'] === 'file') {
+            $valid = (bool) $this->db->one('SELECT id FROM library_entries WHERE id=? AND item_id=?', [(int) $target['id'], $link['item_id']]);
         }
         if (!$valid) fail('error_diagram_link_missing');
     }

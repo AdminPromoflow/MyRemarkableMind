@@ -26,7 +26,7 @@ async function openSharedWorkspace(id, preserveUrl = false) {
   const url = new URL(location.href);
   url.searchParams.set('shared', id);
   if (!preserveUrl) {
-    for (const key of ['diagram','topic','item','folder','space','cell','card','column','habit']) url.searchParams.delete(key);
+    for (const key of ['diagram','topic','item','folder','space','cell','card','column','habit','file','life_event']) url.searchParams.delete(key);
     url.searchParams.set('space', result.space_id);
     const root = result.workspace.mindspace.items.find(item => item.id === result.root_id);
     if (!root || root.kind === 'folder') url.searchParams.set('folder', result.root_id || 0);

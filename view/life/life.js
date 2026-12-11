@@ -23,7 +23,7 @@ class LifePage extends PageController {
       if(target && ['Enter',' '].includes(event.key)) { event.preventDefault(); void this.handleAction(target.dataset.action,target,Number(target.dataset.id)).catch(error=>toast(error.message,true)); }
     });
   }
-  reset() { this.cache=new Map();this.pending=new Map();this.failures=new Map();this.states=new Map();this.recipientPreview=false;this.selectedProfile=0;this.showArchived=false;this.previewReader?.destroy();this.previewReader=null; }
+  reset() { this.arrival=null;this.arrivalFocus=null;this.cache=new Map();this.pending=new Map();this.failures=new Map();this.states=new Map();this.recipientPreview=false;this.selectedProfile=0;this.showArchived=false;this.previewReader?.destroy();this.previewReader=null; }
   get data() { return S.data?.life || {available:false,profiles:[],resources:[],incoming:[]}; }
   get space() { return pageControllers.home.mindspace; }
   key(key) { return `my-life:${location.pathname}:${S.user?.id || 'guest'}:${key}`; }
@@ -68,7 +68,7 @@ class LifePage extends PageController {
     this.recipientPreview=false;this.selectedProfile=id;
     this.cache.delete(id);this.failures.delete(id);
     if(eventId) this.state(id).selected=eventId;
-    const url=new URL(location.href);for(const key of ['view','space','folder','item','diagram','topic','cell','card','column','habit','shared','life_id','life_return','life_event','life_analysis'])url.searchParams.delete(key);
+    const url=new URL(location.href);for(const key of ['view','space','folder','item','diagram','topic','cell','card','column','habit','file','shared','life_id','life_return','life_event','life_analysis'])url.searchParams.delete(key);
     const item=this.space.allItems().find(entry=>entry.id===id&&entry.kind==='life');
     this.space.home.reset();
     if(item) { url.searchParams.set('space',item.mindspace_id);url.searchParams.set('item',item.id);S.view='mindspaces'; }
@@ -87,6 +87,11 @@ class LifePage extends PageController {
   }
   apply(profile) {
     this.cache.set(profile.item_id,profile);
+    const item=this.space.allItems().find(item=>item.id===profile.item_id);
+    if(item && profile.permission==='owner') {
+      item.link_targets=profile.events.map(event=>({id:event.id,name:event.title,occurred_on:event.occurred_on}));
+      if(this.space.active?.id===item.id)this.space.active.link_targets=item.link_targets;
+    }
     pageControllers.lifeAnalysis?.accept(profile);
     const entry=this.data.profiles.find(p=>p.item_id===profile.item_id);if(entry)Object.assign(entry,profile);
     if(profile.permission==='owner') {
@@ -98,10 +103,21 @@ class LifePage extends PageController {
     const id=Number(host.dataset.lifeProfile);
     if(!this.cache.has(id)&&!this.failures.has(id))void this.fetchProfile(id).then(()=>{if(document.querySelector(`[data-life-profile="${id}"]`))this.paint();}).catch(()=>{if(document.querySelector(`[data-life-profile="${id}"]`))this.paint();});
     const eventId=Number(new URL(location.href).searchParams.get('life_event'));
-    if(eventId&&this.cache.has(id)&&this.arrival!==`${id}:${eventId}`) {
-      this.arrival=`${id}:${eventId}`;this.state(id).selected=eventId;
-      requestAnimationFrame(()=>document.getElementById(`life-event-${eventId}`)?.scrollIntoView({block:'center'}));
+    if(eventId&&this.cache.has(id)&&this.arrivalFocus!==`${id}:${eventId}`) {
+      this.arrivalFocus=`${id}:${eventId}`;
+      requestAnimationFrame(()=>{
+        const element=document.getElementById(`life-event-${eventId}`);
+        if(element){element.classList.add('ms-link-target');element.focus({preventScroll:true});element.scrollIntoView({block:'center'});}
+      });
     }
+  }
+  prepareLinkArrival(profile) {
+    const eventId=Number(new URL(location.href).searchParams.get('life_event'));
+    const marker=`${profile.item_id}:${eventId}`;
+    if(!eventId || this.arrival===marker)return;
+    this.arrival=marker;
+    if(!profile.events.some(event=>event.id===eventId)){toast(t('error_diagram_link_missing'),true);return;}
+    Object.assign(this.state(profile.item_id),{tab:'history',mode:'diary',year:'',kind:'',search:'',groupMember:'all',selected:eventId});
   }
   paint() {
     const id=this.currentId();this.store(`profile:${id}`,this.state(id));
@@ -113,6 +129,7 @@ class LifePage extends PageController {
     this.selectedProfile=id;
     const profile=this.cache.get(id),error=this.failures.get(id);
     if(!profile)return `<section class="life-profile" data-life-profile="${id}"><div class="life-empty"><p role="${error?'alert':'status'}">${esc(error||t('life_loading'))}</p>${error?this.button('life-reload','life_retry',`data-id="${id}"`):''}</div></section>`;
+    this.prepareLinkArrival(profile);
     const state=this.state(id),mine=this.owned(profile);
     return `<section class="life-profile" data-life-profile="${id}">${pageControllers.lifeAnalysis?.returnLink(id)||''}${this.recipientPreview?`<div class="life-preview-banner">${esc(t('life_shared_preview'))}${this.button('life-recipient-preview','life_preview_end','','text-btn')}</div>`:''}<header class="life-header"><span class="life-avatar">${esc(profile.name.slice(0,1))}</span><div class="life-heading"><h1>${esc(profile.name)}</h1><span class="life-type-badge">${esc(this.categoryName(LifeData.profileCategory(profile),profile.catalog))}</span>${profile.archived?`<small>${esc(t('life_archived'))}</small>`:''}</div><div class="life-header-actions">${this.button('la-open','la_analyze',profile.profile_kind==='group'?'':`data-seed="${id}"`)}${mine?`${this.button('life-profile-settings','life_profile_settings',`data-id="${id}"`,'icon-btn life-settings-button')}${this.button('life-share','life_share')}${this.button('life-event','life_add_event','','btn primary')}`:`<span>${esc(t('life_shared_by',{name:profile.owner_name||''}))}</span>`}</div></header>${this.groupMembersPanel(profile)}<nav class="life-tabs" aria-label="${esc(t('life'))}">${[['history','life_history'],['about','life_about'],['contents','life_build'],['notes','life_notes']].map(([tab,label])=>this.button('life-tab',label,`data-tab="${tab}" aria-current="${state.tab===tab?'page':'false'}"`,state.tab===tab?'is-current':'')).join('')}</nav>${state.tab==='history'?this.history(profile):state.tab==='about'?`<section class="life-about-card"><h2>${esc(t('life_about'))}</h2><p class="preserve-lines">${esc(profile.description||t('life_no_content'))}</p>${mine?this.button('life-profile-settings','edit',`data-id="${id}"`):''}</section>`:this.contentSection(profile,state.tab==='notes')}</section>`;
   }
@@ -161,7 +178,7 @@ class LifePage extends PageController {
   }
   eventCard(event,profile=this.current(),compact=false) {
     const resources=this.resources(profile).filter(r=>r.event_id===event.id),mine=this.owned(profile),comments=profile.comments.filter(c=>c.event_id===event.id);
-    return `<article class="life-event ${this.state().selected===event.id?'is-selected':''}" id="life-event-${event.id}"><div class="life-event-date"><time datetime="${event.occurred_on}">${esc(LifeData.date(event))}</time><small>${esc(t('life_'+event.kind))}</small></div><div class="life-event-body"><header><h3>${esc(event.title)}</h3><span class="life-visibility">${icon(event.is_shared?'sharing':'lock')}${esc(t(event.is_shared?'life_shared':'life_private'))}</span>${mine?this.button('life-event','edit',`data-id="${event.id}"`,'text-btn'):''}</header>${event.description?`<p class="preserve-lines">${esc(event.description)}</p>`:''}<div class="life-ratings">${profile.profile_kind==='group'&&this.state().groupMember&&!['all','0'].includes(this.state().groupMember)?'':this.ratingChips(event)}</div>${this.participantCards(event,profile)}${resources.length?`<div class="life-event-contents">${resources.map(resource=>this.resourceCard(resource,true)).join('')}</div>`:''}<footer>${mine?this.button('life-add-content','life_add_content',`data-event="${event.id}"`,'text-btn'):''}<button class="text-btn" data-action="life-comment" data-id="${event.id}">${esc(t('life_comments'))} · ${comments.length}</button></footer>${compact?'':`<div class="life-event-comment-preview">${comments.slice(-2).map(comment=>`<p><strong>${esc(comment.author_name)}</strong> ${esc(comment.body)}</p>`).join('')}</div>`}</div></article>`;
+    return `<article class="life-event ${this.state().selected===event.id?'is-selected':''}" id="life-event-${event.id}" tabindex="-1"><div class="life-event-date"><time datetime="${event.occurred_on}">${esc(LifeData.date(event))}</time><small>${esc(t('life_'+event.kind))}</small></div><div class="life-event-body"><header><h3>${esc(event.title)}</h3><span class="life-visibility">${icon(event.is_shared?'sharing':'lock')}${esc(t(event.is_shared?'life_shared':'life_private'))}</span>${mine?this.button('life-event','edit',`data-id="${event.id}"`,'text-btn'):''}${this.space.active?.id===profile.item_id ? this.space.targetReturnLinks('event').get(String(event.id)) || '' : ''}</header>${event.description?`<p class="preserve-lines">${esc(event.description)}</p>`:''}<div class="life-ratings">${profile.profile_kind==='group'&&this.state().groupMember&&!['all','0'].includes(this.state().groupMember)?'':this.ratingChips(event)}</div>${this.participantCards(event,profile)}${resources.length?`<div class="life-event-contents">${resources.map(resource=>this.resourceCard(resource,true)).join('')}</div>`:''}<footer>${mine?this.button('life-add-content','life_add_content',`data-event="${event.id}"`,'text-btn'):''}<button class="text-btn" data-action="life-comment" data-id="${event.id}">${esc(t('life_comments'))} · ${comments.length}</button></footer>${compact?'':`<div class="life-event-comment-preview">${comments.slice(-2).map(comment=>`<p><strong>${esc(comment.author_name)}</strong> ${esc(comment.body)}</p>`).join('')}</div>`}</div></article>`;
   }
   resourceCard(resource,preview=false) {
     const kind=resource.kind||'notes',item=this.space.allItems().find(item=>item.id===resource.item_id);

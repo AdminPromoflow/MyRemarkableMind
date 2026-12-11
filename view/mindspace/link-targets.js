@@ -2,7 +2,8 @@
 
 // Shared by the link picker, its tooltip and the destination editor.
 class MindSpaceLinkTargets {
-  static type(item) { return {spreadsheet:'cell', kanban:'card', scrum:'card', habits:'habit'}[item?.kind] || null; }
+  static type(item) { return {spreadsheet:'cell', kanban:'card', scrum:'card', habits:'habit', life:'event', files:'file'}[item?.kind] || null; }
+  static parameter(type) { return type === 'event' ? 'life_event' : type; }
   static sprints(item) {
     if (!['kanban','scrum'].includes(item?.kind)) return [];
     const content = item.content || {}, defaults = ['backlog','doing','done'].map(id => ({id, name:t(`ms_status_${id}`)}));
@@ -20,6 +21,15 @@ class MindSpaceLinkTargets {
     if (type === 'column') { const sprints = this.sprints(item); return sprints.flatMap((sprint,index) => sprint.columns.map(({id,name}) => ({id,label:sprints.length > 1 ? `${sprint.name || t('ms_sprint_number',{number:index+1})} · ${name}` : name}))); }
     if (['kanban','scrum'].includes(item?.kind)) return (item.content.cards || []).map(card => ({id:card.id, label:card.title}));
     if (item?.kind === 'habits') return habits.filter(habit => habit.permission === 'owner' && item.content.habit_ids.includes(habit.id)).map(habit => ({id:String(habit.id), label:habit.name}));
+    if (['life','files'].includes(item?.kind)) return (item.link_targets || []).map(entry => {
+      const path = [entry.name], seen = new Set([entry.id]);
+      for (let parent = entry.parent_id; parent;) {
+        const folder = item.link_targets.find(candidate => candidate.id === parent);
+        if (!folder || seen.has(folder.id)) break;
+        seen.add(folder.id); path.unshift(folder.name); parent = folder.parent_id;
+      }
+      return {id:String(entry.id), label:[entry.occurred_on, path.join(' / ')].filter(Boolean).join(' · '), parent_id:entry.parent_id, kind:entry.kind};
+    });
     return [];
   }
   static valid(item, target, habits = S.data?.habits || []) {
@@ -34,7 +44,7 @@ class MindSpaceLinkTargets {
     return this.choices(item, habits, target.type).some(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id));
   }
   static label(item, target) {
-    if (!target) return t(item?.kind === 'spreadsheet' ? 'ms_link_excel_whole' : 'ms_link_whole');
+    if (!target) return t('ms_link_whole');
     if (!this.valid(item, target)) return t('diagram_link_unavailable');
     if (target.type === 'cell') return `${t('ms_link_cell')} ${target.id}`;
     return this.choices(item, undefined, target.type).find(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id))?.label || t('diagram_link_unavailable');
@@ -65,7 +75,10 @@ class MindSpaceLinkTargets {
   }
   static arrive(space) {
     if (!space.active || space.isDiagram()) return;
-    const url = new URL(location.href), type = this.types(space.active).find(type => url.searchParams.has(type));
+    // Life profiles and file libraries load asynchronously and handle arrival
+    // after their own content has rendered.
+    if (['life','files'].includes(space.active.kind)) return;
+    const url = new URL(location.href), type = this.types(space.active).find(type => url.searchParams.has(this.parameter(type)));
     if (!type) return;
     const target = {type, id:url.searchParams.get(type)}, marker = `${space.active.id}:${type}:${target.id}`;
     if (space.linkArrival === marker) return;

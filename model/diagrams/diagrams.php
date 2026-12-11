@@ -220,7 +220,7 @@ final class DiagramsModel extends BaseModel
                                 'cell' => '/^[A-Z]{1,2}[1-9][0-9]{0,2}$/D',
                                 'card' => '/^[a-f0-9-]{36}$/D',
                                 'column' => '/^(backlog|todo|doing|done|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/D',
-                                'habit' => '/^[1-9][0-9]{0,17}$/D',
+                                'habit', 'event', 'file' => '/^[1-9][0-9]{0,17}$/D',
                                 default => null,
                             };
                             if (!$pattern || !preg_match($pattern, $target['id'])) fail('error_validation');

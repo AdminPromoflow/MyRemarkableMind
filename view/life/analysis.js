@@ -47,7 +47,7 @@ class LifeAnalysisPage extends PageController {
     if(seed&&!this.config.profile_ids.includes(seed)){this.config.profile_ids.push(seed);this.dirty=true;}
     S.view='life';this.life.space.home.reset();
     const url=new URL(location.href);
-    for(const key of ['space','folder','item','diagram','topic','cell','card','column','habit','shared','life_id','life_return','life_event'])url.searchParams.delete(key);
+    for(const key of ['space','folder','item','diagram','topic','cell','card','column','habit','file','shared','life_id','life_return','life_event'])url.searchParams.delete(key);
     url.searchParams.set('view','life');url.searchParams.set('life_analysis',String(id||this.viewId||'new'));
     history.replaceState(null,'',url.href);document.body.classList.remove('menu-open');render();
   }
