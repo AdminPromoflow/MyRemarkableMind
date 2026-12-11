@@ -45,7 +45,7 @@ test('invalid or missing dates are reported separately; invalid money and overfl
  let report=Finance.report(s);assert.deepEqual([...report.errors],[8]);assert.deepEqual([...report.missingDates],[9,10]);
  s.cells.E8='9007199254740992';report=Finance.report(s);assert.deepEqual([...report.errors],[8]);
  const finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>true}});finance.state().tab='summary';
- const html=finance.dashboard();assert.match(html,/role="alert"/);assert.doesNotMatch(html,/ms-finance-timeline/);
+ const html=finance.dashboard();assert.match(html,/role="alert"/);assert.doesNotMatch(html,/ms-finance-distribution/);
 });
 test('choices include pasted values, are case-insensitive, safe for object-like names, and headers stay protected',()=>{
  const s=sheet();s.cells.C8='vivienda';s.cells.C9='__proto__';
@@ -63,14 +63,14 @@ test('readers can render three tabs and financial filters but cannot create or e
  assert.equal(finance.choiceButton('H2'),'');
 });
 
-test('chart scales use a common zero baseline and correctly position refunds, empty and single-period data',()=>{
- const scale=Finance.chartScale([['2026-01',{income:10000,expense:-2000}],['2026-02',{income:0,expense:5000}]]);
- assert.ok(scale.zero > 0 && scale.zero < 100);
- assert.ok(scale.points[0].expenseY > scale.zero);assert.ok(scale.points[0].incomeY < scale.zero);
- assert.equal(scale.points[1].incomeY,scale.zero);
- for(const data of [[],[['2026-01',{income:0,expense:0}]], [['2026-01',{income:1,expense:0}]]]) {
-  const scale=Finance.chartScale(data);assert.ok(Number.isFinite(scale.zero));
-  for(const point of scale.points) for(const key of ['x','incomeY','expenseY']) assert.ok(Number.isFinite(point[key]) && point[key]>=0 && point[key]<=100);
- }
- assert.equal(Finance.chartScale([['2026-01',{income:100,expense:20}]]).points[0].x,50);
+test('distribution keeps refunds signed and handles empty or positive expenses without invalid percentages',()=>{
+ const s=sheet(),finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>true}});
+ const signed=finance.distributionChart(Finance.report(s));
+ assert.match(signed,/ms-finance-signed-bars/);assert.doesNotMatch(signed,/ms-finance-donut/);
+ assert.match(signed,/-1,00/);
+ const empty=finance.distributionChart(Finance.report(s,{from:'2030-01-01'}));
+ assert.match(empty,/ms_finance_no_expenses/);assert.doesNotMatch(empty,/NaN|Infinity/);
+ const positive=finance.distributionChart(Finance.report(s,{projectsOnly:true}));
+ assert.match(positive,/ms-finance-donut/);assert.doesNotMatch(positive,/ms-finance-signed-bars|NaN|Infinity/);
+ assert.match(positive,/34,4\s*%/);assert.match(positive,/65,6\s*%/);
 });
