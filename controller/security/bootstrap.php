@@ -40,6 +40,7 @@ spl_autoload_register(static function (string $class): void {
         'DiagramsModel' => 'model/diagrams/diagrams.php',
         'MindSpacesModel' => 'model/mindspaces/mindspaces.php',
         'SpreadsheetRows' => 'model/mindspaces/sheet-rows.php',
+        'SpreadsheetFinance' => 'model/mindspaces/sheet-finance.php',
         'MindSpacesController' => 'controller/mindspaces/mindspaces.php',
         'Request' => 'controller/security/request.php',
         'DashboardController' => 'controller/dashboard/dashboard.php',

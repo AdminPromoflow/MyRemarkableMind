@@ -255,6 +255,7 @@ final class MindSpacesModel extends BaseModel
         $item['kind'] = self::boardKind($item['kind']);
         if ($item['kind'] === 'kanban') $item['content'] = self::normalizeBoard($item['content']);
         if ($item['kind'] === 'spreadsheet') {
+            $item['content'] = SpreadsheetFinance::normalize($item['content']);
             $item['content']['cells'] = (object) $item['content']['cells'];
             if (isset($item['content']['cell_styles'])) $item['content']['cell_styles'] = (object) $item['content']['cell_styles'];
         }
@@ -374,7 +375,7 @@ final class MindSpacesModel extends BaseModel
                 : ['Housing', 'Groceries', 'Transport', 'Utilities', 'Health', 'Leisure', 'Other'];
             foreach ($categories as $i => $category) $sheet['cells']['A' . ($i + 2)] = $category;
         }
-        return self::sheetTemplate($sheet);
+        return self::sheetTemplate(SpreadsheetFinance::normalize($sheet));
     }
 
     private static function sheetTemplate(array $sheet): array
@@ -390,6 +391,10 @@ final class MindSpacesModel extends BaseModel
         if ($sheet['rows'] < 2 || $sheet['columns'] < count($headers)) fail('error_validation');
         $cells = (array) $sheet['cells'];
         foreach ($headers as $i => $header) $cells[chr(65 + $i) . '1'] = $header;
+        if (isset($sheet['finance'])) {
+            $cells[$sheet['finance']['type_column'].'1'] = $spanish ? 'Tipo de gasto' : 'Expense type';
+            $cells[$sheet['finance']['project_column'].'1'] = $spanish ? 'Proyecto' : 'Project';
+        }
         // Keep calculated columns intact, including rows added by older clients.
         for ($row = 2; $row <= $sheet['rows']; $row++) {
             if ($template === 'ledger') $cells["F$row"] = "=SUM(D2:D$row)-SUM(E2:E$row)";
@@ -463,6 +468,7 @@ final class MindSpacesModel extends BaseModel
         if (in_array($kind, ['folder','files'], true)) return [];
         if ($kind === 'notes') return self::noteContent($data);
         if ($kind === 'spreadsheet') {
+            $existing = SpreadsheetFinance::normalize($existing);
             $rows = $data['rows'] ?? null; $columns = $data['columns'] ?? null; $cells = $data['cells'] ?? null;
             if (!is_int($rows) || $rows < 1 || $rows > 200 || !is_int($columns) || $columns < 1 || $columns > 52 || !is_array($cells) || count($cells) > 10400) fail('error_validation');
             $clean = [];
@@ -482,6 +488,20 @@ final class MindSpacesModel extends BaseModel
             if ($template === 'blank') return $sheet;
             $sheet['template'] = $template;
             $sheet['template_language'] = $existing['template_language'];
+            if (isset($existing['finance'])) {
+                if ($columns < (($existing['invoice_column'] ?? '') === 'G' ? 7 : 6)) fail('error_validation');
+                $sheet['finance'] = SpreadsheetFinance::validate(array_key_exists('finance',$data) ? $data['finance'] : $existing['finance'], $existing['finance']);
+                // Older clients can still save the original seven columns.
+                foreach (['type_column','project_column'] as $field) {
+                    $letter = $sheet['finance'][$field]; $index = 0;
+                    foreach (str_split($letter) as $part) $index = $index * 26 + ord($part) - 64;
+                    if ($index > $columns) foreach ($existing['cells'] as $key=>$value) {
+                        if (preg_match('/^'.$letter.'([1-9][0-9]*)$/D',$key,$match) && (int)$match[1] <= $rows) $clean[$key] = $value;
+                    }
+                    $sheet['columns'] = max($sheet['columns'], $index);
+                }
+                $sheet['cells'] = (object) $clean;
+            }
             if (($existing['invoice_column'] ?? null) === 'G') {
                 $sheet['invoice_column'] = 'G';
                 // Only the dedicated invoice action may change attachments. Older

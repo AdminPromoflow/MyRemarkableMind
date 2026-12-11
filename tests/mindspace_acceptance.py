@@ -77,7 +77,7 @@ def run(owner, stranger, guest, check):
  check(current(sheet['id'])==sheet, 'Invalid styles and foreign writes cannot alter cells or formatting')
  sheet=save(sheet,dict(sheet['content'],cell_styles={}))
  check(not current(sheet['id'])['content'].get('cell_styles') and sheet['content']['cells']['B1']=='=SUM(A1:A2)', 'Resetting styles preserves cell contents and formulas')
- for template,columns in [('ledger',7),('budget',4),('inventory',5),('projects',6),('blank',10)]:
+ for template,columns in [('ledger',9),('budget',4),('inventory',5),('projects',6),('blank',10)]:
   payload={'kind':'spreadsheet','name':template,'parent_id':root['id'],'client_key':str(uuid.uuid4()),'template':template,'language':'es'}
   created=call('createMindSpaceItem',payload)
   check(call('createMindSpaceItem',payload)['id']==created['id'] and created['content']['columns']==columns, template+' template is created atomically in its folder and retries are idempotent')

@@ -54,6 +54,7 @@ return [
         'view/home/diagram-history.js',
         'view/home/diagram-colors.js',
         'view/mindspace/sheet.js',
+        'view/mindspace/finance.js',
         'view/mindspace/link-targets.js',
         'view/mindspace/notes.js',
         'view/mindspace/invoices.js',

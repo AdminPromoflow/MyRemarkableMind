@@ -84,6 +84,9 @@ class MindSpaceLinkTargets {
     if (space.linkArrival === marker) return;
     space.linkArrival = marker;
     if (!this.valid({...space.active, content:space.draft}, target)) { toast(t('error_diagram_link_missing'), true); return; }
+    if (type === 'cell' && space.draft.finance && space.editor.finance && space.editor.finance.state().tab !== 'movements') {
+      space.editor.finance.state().tab = 'movements'; space.editor.refresh();
+    }
     const attr = {cell:'data-ms-cell', card:'data-ms-card', column:'data-ms-column', habit:'data-ms-habit'}[type];
     const id = type === 'column' && target.id === 'todo' ? 'backlog' : target.id;
     const element = [...document.querySelectorAll(`#mindspace-panel [${attr}]`)].find(el => el.getAttribute(attr) === id);

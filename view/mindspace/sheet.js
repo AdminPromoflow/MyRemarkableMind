@@ -82,7 +82,7 @@ class MindSpaceSheet {
   static locked(sheet, key) {
     if (!sheet.template) return false;
     const [row, col] = this.address(key), width = ({ledger:sheet.invoice_column === 'G' ? 7 : 6, budget:4, inventory:5, projects:6})[sheet.template] || 0;
-    return row === 0 ? col < width : this.invoiceCell(sheet, key) || this.column(col) === this.calculated(sheet);
+    return row === 0 ? col < width || [sheet.finance?.type_column,sheet.finance?.project_column].includes(this.column(col)) : this.invoiceCell(sheet, key) || this.column(col) === this.calculated(sheet);
   }
   static prepare(sheet) {
     for (let row = 2; row <= sheet.rows; row++) {

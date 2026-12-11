@@ -93,7 +93,7 @@ test('shared editor requests use the scoped gateway and refresh retains the priv
   const state={sharedWorkspace:{id:9},data:{},csrf:'token'};
   const calls=[];
   const responses={sharedMindSpace:{permissions:{edit:true},workspace:{mindspace:{id:20},diagrams:[{id:22}]}},data:{mindspace:{id:1},diagrams:[{id:2}],notifications:[]},sharedMindSpaceAction:{id:22}};
-  const context=vm.createContext({S:state,URLSearchParams,t:key=>key,document:{getElementById:()=>({textContent:JSON.stringify({sharedMindSpace:'sharing',sharedMindSpaceAction:'sharing',data:'dashboard',saveDiagram:'diagrams'})})},
+  const context=vm.createContext({S:state,URLSearchParams,t:key=>key,sessionActivity:{headers:()=>({}),update(){}},document:{getElementById:()=>({textContent:JSON.stringify({sharedMindSpace:'sharing',sharedMindSpaceAction:'sharing',data:'dashboard',saveDiagram:'diagrams'})})},
     sharedOwnCatalog:data=>({mindspace:data.mindspace,diagrams:data.diagrams}),fetch:async(url,options)=>{const action=new URL('http://test/'+url).searchParams.get('action');calls.push({action,body:options.body&&JSON.parse(options.body)});return{ok:true,json:async()=>({ok:true,result:responses[action]})};}});
   vm.runInContext(fs.readFileSync('view/global/request.js','utf8')+'\nthis.request=ajaxRequest;',context);
   await context.request.makeRequest('saveDiagram',{id:22,version:3});
