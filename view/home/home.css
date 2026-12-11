@@ -362,9 +362,12 @@ body[data-theme='dark'] .home-section.is-featured .home-section-open { color: #2
 .diagram-link-destination-trigger > span { min-width:0; overflow-wrap:anywhere; }
 .diagram-link-destination-trigger > .icon { flex:none; width:20px; height:20px; }
 .diagram-link-destination-trigger[aria-expanded="true"] { border-color:var(--purple); }
+.diagram-link-excel { justify-self:start; }
+.diagram-link-excel[aria-expanded="true"] { border-color:var(--purple); background:var(--lavender-wash); }
 #diagram-link-tree-panel { border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow:hidden; }
 .diagram-link-tree-actions { display:flex; flex-wrap:wrap; gap:8px 20px; padding:8px 12px; border-bottom:1px solid var(--line); }
 .diagram-link-tree-actions .text-btn { min-height:32px; }
+.diagram-link-tree-actions[hidden] { display:none; }
 .diagram-link-tree { max-height:320px; overflow:auto; overscroll-behavior:contain; padding:6px; }
 .diagram-link-tree ul { list-style:none; margin:0; padding:0; }
 .diagram-link-tree details > ul { margin-left:14px; padding-left:12px; border-left:1px solid var(--line); }

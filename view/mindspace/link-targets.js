@@ -34,7 +34,7 @@ class MindSpaceLinkTargets {
     return this.choices(item, habits, target.type).some(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id));
   }
   static label(item, target) {
-    if (!target) return t('ms_link_whole');
+    if (!target) return t(item?.kind === 'spreadsheet' ? 'ms_link_excel_whole' : 'ms_link_whole');
     if (!this.valid(item, target)) return t('diagram_link_unavailable');
     if (target.type === 'cell') return `${t('ms_link_cell')} ${target.id}`;
     return this.choices(item, undefined, target.type).find(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id))?.label || t('diagram_link_unavailable');

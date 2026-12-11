@@ -230,6 +230,7 @@ class DiagramLinks {
     openModal('diagram_option_link', `<form id="diagram-link-form">
       <div class="field diagram-link-destination"><span id="diagram-link-element-label">${esc(t('ms_link_element'))}</span>
         <button type="button" id="diagram-link-diagram" class="diagram-link-destination-trigger" aria-labelledby="diagram-link-element-label diagram-link-element-value" aria-expanded="false" aria-controls="diagram-link-tree-panel"><span id="diagram-link-element-value"></span>${icon('chevronDown')}</button>
+        <button type="button" id="diagram-link-excel" class="btn secondary diagram-link-excel" aria-expanded="false" aria-controls="diagram-link-tree-panel">${icon('table')}${esc(t('ms_link_excel'))}</button>
         <div id="diagram-link-tree-panel" hidden>
           <div class="diagram-link-tree-actions"><button type="button" class="text-btn" data-link-expand="true">${esc(t('ms_link_expand_all'))}</button><button type="button" class="text-btn" data-link-expand="false">${esc(t('ms_link_collapse_all'))}</button></div>
           <nav class="diagram-link-tree" aria-label="${esc(t('ms_link_element'))}">${this.destinationTreeHtml(tree,target.key,optionLabel)}</nav>
@@ -240,7 +241,7 @@ class DiagramLinks {
         <label id="diagram-link-column-option" hidden><input type="radio" name="link-scope" value="column"><span>${esc(t('ms_link_column'))}</span></label>
         <label id="diagram-link-part-option"><input type="radio" name="link-scope" value="part"><span id="diagram-link-part-label"></span></label>
       </fieldset>
-      <p class="muted">${esc(t('ms_link_hint'))}</p>
+      <p class="muted" id="diagram-link-hint">${esc(t('ms_link_hint'))}</p>
       <div class="diagram-link-preview-tools">
         <span>${esc(t('ms_link_preview'))}</span><div id="diagram-link-zoom-tools">
         <button type="button" class="btn ghost" data-preview-zoom="out" aria-label="${esc(t('diagram_link_zoom_out'))}">−</button>
@@ -254,7 +255,8 @@ class DiagramLinks {
       ${formFooter('save', node.link ? `<button type="button" class="btn danger" id="diagram-link-remove">${esc(t('diagram_link_remove'))}</button>` : '')}
     </form>`, true);
     const form = document.getElementById('diagram-link-form'), trigger = form.querySelector('#diagram-link-diagram');
-    const treePanel = form.querySelector('#diagram-link-tree-panel');
+    const treePanel = form.querySelector('#diagram-link-tree-panel'), excel = form.querySelector('#diagram-link-excel');
+    let destinationKind = 'all';
     const topic = form.querySelector('#diagram-link-node'), cell = form.querySelector('#diagram-link-cell'), preview = form.querySelector('.diagram-link-preview');
     const valid = () => generation === home.generation && home.nodes.includes(node) && form.isConnected;
     const camera = new DiagramViewport({canInteract: () => valid() && target.kind === 'diagram',
@@ -278,10 +280,12 @@ class DiagramLinks {
       const type = targetType(), selected = choices().find(item => item.id === key);
       if (!type) scope = 'whole';
       form.querySelectorAll('[name="link-scope"]').forEach(radio => { radio.checked = radio.value === scope; });
-      form.querySelector('#diagram-link-whole-label').textContent = t(target.kind === 'diagram' ? 'diagram_link_whole' : 'ms_link_whole');
+      const wholeLabel = target.kind === 'diagram' ? t('diagram_link_whole') : MindSpaceLinkTargets.label(target, null);
+      form.querySelector('#diagram-link-whole-label').textContent = wholeLabel;
       form.querySelector('#diagram-link-column-option').hidden = !MindSpaceLinkTargets.statuses(target).length;
       form.querySelector('#diagram-link-part-option').hidden = !type;
-      form.querySelector('#diagram-link-part-label').textContent = t(type === 'topic' ? 'diagram_link_topic' : `ms_link_${MindSpaceLinkTargets.type(target)}`);
+      form.querySelector('#diagram-link-part-label').textContent = t(target.kind === 'spreadsheet' ? 'ms_link_excel_cell' : type === 'topic' ? 'diagram_link_topic' : `ms_link_${MindSpaceLinkTargets.type(target)}`);
+      form.querySelector('#diagram-link-hint').textContent = t(target.kind === 'spreadsheet' ? 'ms_link_excel_hint' : 'ms_link_hint');
       form.querySelector('#diagram-link-part-field-label').textContent = t(type === 'topic' ? 'diagram_link_topic' : `ms_link_${type}`);
       form.querySelector('.diagram-link-topic-field').hidden = scope === 'whole' || type === 'cell';
       form.querySelector('.diagram-link-cell-field').hidden = scope !== 'part' || type !== 'cell';
@@ -290,7 +294,7 @@ class DiagramLinks {
       topic.value = key || ''; cell.value = type === 'cell' ? key || '' : '';
       preview.querySelectorAll('[data-link-target]').forEach(item => item.setAttribute('aria-pressed', String(scope !== 'whole' && item.dataset.linkTarget === key && (!item.dataset.linkType || item.dataset.linkType === type))));
       form.querySelector('.diagram-link-selection').textContent = scope === 'whole'
-        ? `${t(target.kind === 'diagram' ? 'diagram_link_whole' : 'ms_link_whole')}: ${target.name}`
+        ? `${wholeLabel}: ${target.name}`
         : validTarget() ? `${target.name} → ${type === 'cell' ? key : selected.label}` : t(type === 'cell' ? 'ms_link_cell_invalid' : 'ms_link_choose_part');
       form.querySelector('[type="submit"]').disabled = !validTarget();
     };
@@ -316,7 +320,9 @@ class DiagramLinks {
       fit(); update(); preview.scrollLeft = 0; preview.scrollTop = 0;
     };
     const toggleTree = (open, focus = false) => {
-      treePanel.hidden = !open; trigger.setAttribute('aria-expanded',String(open));
+      treePanel.hidden = !open;
+      trigger.setAttribute('aria-expanded',String(open && destinationKind === 'all'));
+      excel.setAttribute('aria-expanded',String(open && destinationKind === 'spreadsheet'));
       if (open) {
         const selected = treePanel.querySelector('[data-link-document][aria-pressed="true"]');
         for (let parent = selected?.parentElement; parent && parent !== treePanel; parent = parent.parentElement) {
@@ -325,7 +331,20 @@ class DiagramLinks {
         selected?.scrollIntoView({block:'nearest'});
       } else if (focus) trigger.focus();
     };
-    trigger.addEventListener('click', () => toggleTree(treePanel.hidden));
+    const showDestinations = kind => {
+      const open = treePanel.hidden || destinationKind !== kind;
+      destinationKind = kind;
+      const sheets = documents.filter(item => item.kind === 'spreadsheet');
+      const nav = treePanel.querySelector('.diagram-link-tree');
+      nav.innerHTML = kind === 'all' ? this.destinationTreeHtml(tree,target.key,optionLabel)
+        : sheets.length ? this.destinationTreeHtml(sheets.map(item => ({...item,name:optionLabel(item),children:[]})),target.key,optionLabel)
+        : `<p class="muted">${esc(t('ms_link_excel_empty'))}</p>`;
+      nav.setAttribute('aria-label',t(kind === 'spreadsheet' ? 'ms_link_excel' : 'ms_link_element'));
+      treePanel.querySelector('.diagram-link-tree-actions').hidden = kind !== 'all';
+      toggleTree(open);
+    };
+    trigger.addEventListener('click', () => showDestinations('all'));
+    excel.addEventListener('click', () => showDestinations('spreadsheet'));
     treePanel.addEventListener('click', event => {
       const expand = event.target.closest('[data-link-expand]');
       if (expand) treePanel.querySelectorAll('details').forEach(branch => { branch.open = expand.dataset.linkExpand === 'true'; });

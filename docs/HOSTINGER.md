@@ -1,5 +1,17 @@
 # Instalar en Hostinger
 
+## Excepciones de hábitos — 11 de diciembre de 2026
+
+Al revisar el error de base de datos en Chrome, el código publicado ya incluía las excepciones, pero `u348170507_habits` llegaba hasta `036_goal_subfolders.sql` y no tenía `habit_exceptions`. Se aplicó únicamente `037_habit_exceptions.sql` mediante phpMyAdmin y se registró su SHA-256 `0a8ac6733e346671f1a8676d4323a8ca06629acc3777547d02bbfc2901f208fb` en `schema_migrations`, sin ejecutar semillas ni importar datos.
+
+La consulta posterior confirmó el checksum, la tabla vacía y sus dos claves foráneas. Los conteos antes y después permanecieron en **57 hábitos, 27 registros de cumplimiento, 43 tareas y 13 metas**. Chrome cargó la pantalla de acceso del sitio después de la corrección; la sesión de la aplicación no estaba iniciada, por lo que no se verificó el calendario autenticado. La sesión de Hostinger sí permitió comprobar y corregir la base publicada.
+
+## Eliminación de Ejercicios — 11 de diciembre de 2026
+
+Por solicitud de la propietaria, se eliminó en `u348170507_habits` la categoría **Ejercicios** (`id=6`, `owner_user_id=1`), sus **40 hábitos**, **1 rutina** y **1 registro de cumplimiento**. Se ejecutó una transacción desde phpMyAdmin con condiciones sobre la identidad, los conteos y la ausencia de dependencias, manteniendo activas las claves foráneas. Antes del borrado se verificó que no había tareas de esa categoría ni vínculos con metas, documentos o colaboraciones.
+
+phpMyAdmin confirmó los cuatro borrados y una consulta independiente posterior verificó **0 categorías, 0 hábitos y 0 rutinas de Ejercicios**. Permanecieron **17 hábitos, 26 registros de cumplimiento, 43 tareas y 13 metas**. El calendario autenticado no se verificó porque Chrome mostró la pantalla de inicio de sesión al recargar la aplicación. La referencia SQL está en `output/sql/delete-exercises.sql`; no hace falta volver a ejecutarla.
+
 ## Requisitos
 
 PHP 8.2 o posterior con `pdo_mysql`, `mbstring`, `json` y `session`; MySQL 8.0.16+ o MariaDB 10.4+; HTTPS y Apache/LiteSpeed con `.htaccess`. La aplicación funciona dentro de un subdirectorio como `/MyRemarkableMind/` porque las rutas del frontend son relativas.
