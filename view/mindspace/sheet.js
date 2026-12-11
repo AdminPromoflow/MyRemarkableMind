@@ -75,6 +75,12 @@ class MindSpaceSheet {
   }
   static templates = ['ledger', 'budget', 'inventory', 'projects', 'blank'];
   static calculated(sheet) { return ({ledger:'F', budget:'D', inventory:'E'})[sheet.template] || null; }
+  static columnOrder(sheet) {
+    const columns = Array.from({length:sheet.columns}, (_,index) => index);
+    // Keep stored addresses stable for formulas, links and existing receipts.
+    if (sheet.template === 'ledger' && sheet.invoice_column === 'G' && sheet.columns > 7) return [...columns.filter(column => column !== 6),6];
+    return columns;
+  }
   static invoiceCell(sheet, key) {
     const [row, col] = this.address(key);
     return sheet.template === 'ledger' && sheet.invoice_column === 'G' && col === 6 && row > 0 && row < sheet.rows;

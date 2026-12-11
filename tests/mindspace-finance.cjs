@@ -62,3 +62,15 @@ test('readers can render three tabs and financial filters but cannot create or e
  assert.doesNotMatch(html,/data-action="ms-finance-project/);assert.doesNotMatch(html,/<img/);
  assert.equal(finance.choiceButton('H2'),'');
 });
+
+test('chart scales use a common zero baseline and correctly position refunds, empty and single-period data',()=>{
+ const scale=Finance.chartScale([['2026-01',{income:10000,expense:-2000}],['2026-02',{income:0,expense:5000}]]);
+ assert.ok(scale.zero > 0 && scale.zero < 100);
+ assert.ok(scale.points[0].expenseY > scale.zero);assert.ok(scale.points[0].incomeY < scale.zero);
+ assert.equal(scale.points[1].incomeY,scale.zero);
+ for(const data of [[],[['2026-01',{income:0,expense:0}]], [['2026-01',{income:1,expense:0}]]]) {
+  const scale=Finance.chartScale(data);assert.ok(Number.isFinite(scale.zero));
+  for(const point of scale.points) for(const key of ['x','incomeY','expenseY']) assert.ok(Number.isFinite(point[key]) && point[key]>=0 && point[key]<=100);
+ }
+ assert.equal(Finance.chartScale([['2026-01',{income:100,expense:20}]]).points[0].x,50);
+});

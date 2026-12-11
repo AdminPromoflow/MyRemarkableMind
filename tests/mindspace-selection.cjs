@@ -206,3 +206,22 @@ test('text editing and the formula bar retain native deletion, copy and paste be
   editor.event('keydown',{target:f.cell('B2'),key:'Escape',preventDefault(){}});
   editor.event('copy',clipEvent(f,clipboard()));assert.equal(editor.editingCell,null);
 });
+
+test('ledger receipt stays last while ranges, copy/paste and row selection follow the visible order',()=>{
+  const f=editFixture(),{editor,space,Sheet}=f;
+  Object.assign(space.draft,{template:'ledger',invoice_column:'G',columns:9,cells:{C2:'Hogar',D2:'100',E2:'25',H1:'Tipo',I1:'Proyecto',G1:'Comprobante',H2:'Fijo',I2:'Casa'},invoices:{G2:{name:'receipt.png'}}});
+  Sheet.prepare(space.draft);
+  assert.deepEqual([...Sheet.columnOrder(space.draft)],[0,1,2,3,4,5,7,8,6]);
+  assert.deepEqual([...editor.cellRange('F2','I2')],['F2','H2','I2']);
+  editor.selectCell('H2');editor.selectCell('I2',{extend:true});
+  const copied=clipboard();editor.copyCells(clipEvent(f,copied));assert.equal(copied.getData('text/plain'),'Fijo\tCasa');
+  editor.selectCell('H3');editor.pasteCells(clipEvent(f,clipboard('Variable\tEstudio')));
+  assert.equal(space.draft.cells.H3,'Variable');assert.equal(space.draft.cells.I3,'Estudio');assert.equal(space.draft.cells.G3,undefined);
+  editor.selectRow(2);assert.equal(editor.selectedCells.size,9);assert.equal(editor.selectedCells.has('G2'),true);
+  editor.selectCell('F2');editor.event('keydown',{target:f.cell('F2'),key:'ArrowRight',shiftKey:true,preventDefault(){}});
+  assert.equal(editor.cell,'H2');assert.equal(space.draft.invoices.G2.name,'receipt.png');
+  editor.selectCell('H4');editor.pasteCells(clipEvent(f,clipboard('Tipo\tProyecto\tNo sobrescribir imagen\tExtra')));
+  assert.equal(space.draft.columns,10);assert.equal(space.draft.cells.J4,'Extra');assert.equal(space.draft.cells.G4,undefined);
+  assert.equal(Sheet.columnOrder(space.draft).at(-1),6);
+  assert.equal(space.draft.cells.F2,'=SUM(D2:D2)-SUM(E2:E2)');
+});

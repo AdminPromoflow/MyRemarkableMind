@@ -165,7 +165,7 @@ class MindSpacePDF {
 
   sheet() {
     const sheet = this.item.content, evaluator = new MindSpaceSheet(sheet);
-    const values = Array.from({length:sheet.rows}, (_, row) => Array.from({length:sheet.columns}, (_, col) => evaluator.display(`${MindSpaceSheet.column(col)}${row + 1}`)));
+    const values = Array.from({length:sheet.rows}, (_, row) => MindSpaceSheet.columnOrder(sheet).map(col => evaluator.display(`${MindSpaceSheet.column(col)}${row + 1}`)));
     let rows = 1, columns = 1;
     values.forEach((row, r) => row.forEach((value, c) => { if (String(value).trim()) { rows = Math.max(rows, r + 1); columns = Math.max(columns, c + 1); } }));
     if (sheet.template === 'ledger') {
@@ -178,7 +178,7 @@ class MindSpacePDF {
     for (let first = 0; first < columns; first += 6) {
       if (first) this.newPage();
       const count = Math.min(6, columns - first);
-      const labels = Array.from({length:count}, (_, i) => MindSpaceSheet.column(first + i));
+      const labels = Array.from({length:count}, (_, i) => MindSpaceSheet.column(MindSpaceSheet.columnOrder(sheet)[first+i]));
       const head = [['#', ...labels]];
       if (sheet.template) head.push(['1', ...values[0].slice(first, first + count)]);
       const body = values.slice(sheet.template ? 1 : 0, rows).map((row, i) => [String(i + (sheet.template ? 2 : 1)), ...row.slice(first, first + count)]);

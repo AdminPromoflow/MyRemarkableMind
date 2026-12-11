@@ -185,31 +185,88 @@ class MindSpaceFinance {
   table(entries,label) {
     return `<div class="ms-finance-table"><table><thead><tr><th scope="col">${esc(label)}</th>${['income','expense','balance'].map(name => `<th scope="col">${esc(t(name === 'balance' ? 'ms_finance_net' : `ms_ledger_${name}`))}</th>`).join('')}</tr></thead><tbody>${entries.map(([name,total]) => `<tr><th scope="row">${esc(name || t('ms_finance_unassigned'))}</th>${['income','expense','balance'].map(field => `<td>${esc(this.money(total[field]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
-  charts(report) {
+  static chartScale(periods) {
+    const values = periods.flatMap(([,total]) => [total.income,total.expense]);
+    const minimum = Math.min(0,...values), maximum = Math.max(0,...values);
+    const target = Math.max(1,(maximum-minimum)/4), magnitude = 10 ** Math.floor(Math.log10(target));
+    const step = [1,2,2.5,5,10].map(value => value*magnitude).find(value => value >= target);
+    const low = Math.floor(minimum/step)*step, high = Math.max(low+step,Math.ceil(maximum/step)*step);
+    const y = value => (high-value)/(high-low)*100;
+    const ticks = Array.from({length:Math.round((high-low)/step)+1},(_,i) => ({value:high-i*step,y:y(high-i*step)}));
+    const points = periods.map(([period,total],i) => ({period,...total,x:(i+.5)/periods.length*100,incomeY:y(total.income),expenseY:y(total.expense)}));
+    return {ticks,points,zero:y(0)};
+  }
+  periodLabel(period) {
+    if (/^\d{4}-Q\d$/.test(period)) return period.replace('-Q',S.language === 'es' ? ' · T' : ' · Q');
+    if (/^\d{4}$/.test(period)) return period;
+    const date = new Date(`${period.length === 7 ? period+'-01' : period}T00:00:00Z`);
+    return new Intl.DateTimeFormat(S.language === 'es' ? 'es-CO' : 'en-US',{month:'short',year:'2-digit',...(period.length > 7 ? {day:'numeric'} : {}),timeZone:'UTC'}).format(date);
+  }
+  flowChart(report) {
+    const periods = [...report.periods], scale = MindSpaceFinance.chartScale(periods), state = this.state();
+    const scope = [state.tab === 'projects' ? state.project || t('ms_finance_all_projects') : '',t(`ms_finance_${state.period}`),state.from || state.to ? `${state.from || '…'} — ${state.to || '…'}` : t('ms_finance_all_dates')].filter(Boolean).join(' · ');
+    const id = `ms-flow-${this.space.active.id}-${state.tab}`;
+    const series = ['income','expense'].map(field => {
+      if (scale.points.length === 1) {
+        const point = scale.points[0], top = Math.min(point[`${field}Y`],scale.zero)*2.4;
+        return `<rect x="${field === 'income' ? 340 : 530}" y="${top}" width="130" height="${Math.abs(point[`${field}Y`]-scale.zero)*2.4}" rx="6" fill="var(--flow-${field})" fill-opacity=".85"/>`;
+      }
+      const points = scale.points.map(point => `${point.x*10},${point[`${field}Y`]*2.4}`).join(' ');
+      const area = scale.points.length > 1 ? `<polygon points="${scale.points[0].x*10},${scale.zero*2.4} ${points} ${scale.points.at(-1).x*10},${scale.zero*2.4}" fill="url(#${id}-${field})"/>` : '';
+      return `${area}<polyline class="ms-finance-line ms-finance-line-${field}" points="${points}" fill="none" vector-effect="non-scaling-stroke"/>`;
+    }).join('');
+    const axisNumber = value => new Intl.NumberFormat(S.language === 'es' ? 'es-CO' : 'en-US',{notation:'compact',maximumFractionDigits:2}).format(value/100);
+    const plot = `<div class="ms-finance-timeline"><div class="ms-finance-y-axis" aria-hidden="true">${scale.ticks.map(tick => `<span style="top:${tick.y}%">${esc(axisNumber(tick.value))}</span>`).join('')}</div><div class="ms-finance-plot-scroll"><div class="ms-finance-plot-content" style="min-width:${Math.max(0,periods.length > 5 ? periods.length*72 : 0)}px"><div class="ms-finance-plot">
+      <div class="ms-finance-grid" aria-hidden="true">${scale.ticks.map(tick => `<i class="${tick.value === 0 ? 'is-zero' : ''}" style="top:${tick.y}%"></i>`).join('')}</div>
+      <svg class="ms-finance-flow-svg" viewBox="0 0 1000 240" preserveAspectRatio="none" aria-hidden="true"><defs>${['income','expense'].map(field => `<linearGradient id="${id}-${field}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" class="ms-finance-gradient-${field}" stop-opacity=".24"/><stop offset="100%" class="ms-finance-gradient-${field}" stop-opacity=".02"/></linearGradient>`).join('')}</defs>${series}</svg>
+      ${scale.points.map((point,index) => `<button type="button" class="ms-finance-period-point" style="left:${index/periods.length*100}%;width:${100/periods.length}%;--income-y:${point.incomeY}%;--expense-y:${point.expenseY}%" aria-label="${esc(`${point.period} · ${t('ms_ledger_income')}: ${this.money(point.income)} · ${t('ms_ledger_expense')}: ${this.money(point.expense)}`)}">${scale.points.length > 1 ? '<i class="ms-finance-dot ms-finance-dot-income"></i><i class="ms-finance-dot ms-finance-dot-expense"></i>' : ''}<span class="ms-finance-tooltip ${index === 0 ? 'is-first' : index === periods.length-1 ? 'is-last' : ''}" aria-hidden="true"><strong>${esc(this.periodLabel(point.period))}</strong><span>${esc(t('ms_ledger_income'))}<b>${esc(this.money(point.income))}</b></span><span>${esc(t('ms_ledger_expense'))}<b>${esc(this.money(point.expense))}</b></span></span></button>`).join('')}
+      </div><div class="ms-finance-x-axis" aria-hidden="true">${periods.map(([period]) => `<span>${esc(this.periodLabel(period))}</span>`).join('')}</div></div></div></div>`;
+    return `<section class="ms-finance-card ms-finance-flow-card" aria-label="${esc(t('ms_finance_over_time'))}"><header class="ms-finance-chart-heading"><div><span class="ms-finance-eyebrow">${esc(t('ms_finance_cash_flow'))}</span><h3>${esc(t('ms_finance_over_time'))}</h3><p>${esc(scope)}</p></div><span class="ms-finance-count">${esc(t('ms_finance_movement_count',{count:report.rows.length}))}</span></header><div class="ms-finance-legend"><span>${esc(t('ms_ledger_income'))}</span><span>${esc(t('ms_ledger_expense'))}</span></div>${periods.length ? plot : `<div class="ms-finance-chart-empty"><span aria-hidden="true">↗</span><p>${esc(t('ms_finance_empty'))}</p></div>`}<p class="ms-finance-chart-caption">${esc(t('ms_finance_chart_hint'))}</p></section>`;
+  }
+  distributionChart(report) {
+    const palette = ['#8d70d0','#36a994','#e9a25b','#659ad1','#cd76a0','#99a966'];
+    const entries = [...report.types].filter(([,total]) => total.expense !== 0).sort((a,b) => Math.abs(b[1].expense)-Math.abs(a[1].expense));
+    const signed = entries.some(([,total]) => total.expense < 0);
+    let content;
+    if (signed) {
+      const max = Math.max(1,...entries.map(([,total]) => Math.abs(total.expense)));
+      content = `<div class="ms-finance-signed-bars">${entries.map(([name,total],index) => `<div style="--segment-color:${palette[index%palette.length]}"><div class="ms-finance-bar-label"><span>${esc(name || t('ms_finance_unassigned'))}</span><strong>${esc(this.money(total.expense))}</strong></div><div class="ms-finance-signed-track"><i style="left:${total.expense < 0 ? 50-Math.abs(total.expense)/max*50 : 50}%;width:${Math.abs(total.expense)/max*50}%"></i></div></div>`).join('')}</div>`;
+    } else {
+      const groups = entries.slice(0,5).map(([name,total]) => ({name,amount:total.expense}));
+      if (entries.length > 5) groups.push({name:t('ms_finance_other_types'),amount:entries.slice(5).reduce((sum,[,total]) => sum+total.expense,0)});
+      let offset = 0;
+      const arcs = groups.map((group,index) => {
+        const percent = group.amount/report.total.expense*100, arc = `<circle cx="90" cy="90" r="70" pathLength="100" fill="none" stroke="${palette[index]}" stroke-width="19" stroke-dasharray="${percent} ${100-percent}" stroke-dashoffset="${-offset}" transform="rotate(-90 90 90)"/>`;
+        offset += percent; return arc;
+      }).join('');
+      content = `<div class="ms-finance-donut" role="img" aria-label="${esc(t('ms_finance_by_type')+': '+this.money(report.total.expense))}"><svg viewBox="0 0 180 180" aria-hidden="true"><circle class="ms-finance-donut-track" cx="90" cy="90" r="70" fill="none" stroke-width="19"/>${arcs}</svg><div class="ms-finance-donut-center" aria-hidden="true"><span>${esc(t('ms_ledger_expense'))}</span><strong>${esc(this.money(report.total.expense))}</strong></div></div><ul class="ms-finance-distribution-legend">${groups.map((group,index) => `<li style="--segment-color:${palette[index]}"><i aria-hidden="true"></i><span>${esc(group.name || t('ms_finance_unassigned'))}</span><strong title="${esc(this.money(group.amount))}">${new Intl.NumberFormat(S.language === 'es' ? 'es-CO' : 'en-US',{style:'percent',maximumFractionDigits:1}).format(group.amount/report.total.expense)}</strong></li>`).join('')}</ul>${groups.length ? '' : `<p class="ms-finance-no-expenses">${esc(t('ms_finance_no_expenses'))}</p>`}`;
+    }
+    return `<section class="ms-finance-card ms-finance-distribution"><header class="ms-finance-chart-heading"><div><span class="ms-finance-eyebrow">${esc(t('ms_finance_distribution'))}</span><h3>${esc(t('ms_finance_by_type'))}</h3></div></header>${content}</section>`;
+  }
+  charts(report) { return `<div class="ms-finance-charts">${this.flowChart(report)}${this.distributionChart(report)}</div>`; }
+  details(report) {
     const types = [...report.types], periods = [...report.periods];
-    const maxExpense = Math.max(1,...types.map(([,total]) => Math.abs(total.expense)));
-    const maxFlow = Math.max(1,...periods.flatMap(([,total]) => [Math.abs(total.income),Math.abs(total.expense)]));
-    return `<div class="ms-finance-charts"><section class="ms-finance-card"><h3>${esc(t('ms_finance_by_type'))}</h3><div class="ms-finance-bars">${types.map(([name,total]) => `<div><div class="ms-finance-bar-label"><span>${esc(name || t('ms_finance_unassigned'))}</span><strong>${esc(this.money(total.expense))}</strong></div><div class="ms-finance-track"><i style="width:${Math.abs(total.expense)/maxExpense*100}%" class="${total.expense < 0 ? 'is-negative' : ''}"></i></div></div>`).join('')}</div></section><section class="ms-finance-card"><h3>${esc(t('ms_finance_over_time'))}</h3><p class="ms-finance-legend"><span>${esc(t('ms_ledger_income'))}</span><span>${esc(t('ms_ledger_expense'))}</span></p><div class="ms-finance-timeline" role="img" aria-label="${esc(t('ms_finance_chart_hint'))}">${periods.map(([name,total]) => `<div class="ms-finance-period"><div class="ms-finance-columns">${['income','expense'].map(field => `<i class="ms-flow-${field}${total[field]<0 ? ' is-negative' : ''}" style="height:${Math.abs(total[field])/maxFlow*100}%" title="${esc(`${name} · ${t(`ms_ledger_${field}`)}: ${this.money(total[field])}`)}"></i>`).join('')}</div><span>${esc(name)}</span></div>`).join('')}</div>${this.table(periods,t('ms_finance_period'))}</section></div>${this.table(types,t('ms_finance_expense_type'))}${periods.length ? `<section class="ms-finance-card"><h3>${esc(t('ms_finance_type_period'))}</h3><div class="ms-finance-table ms-finance-breakdown"><table><thead><tr><th scope="col">${esc(t('ms_finance_period'))}</th>${types.map(([name]) => `<th scope="col">${esc(name || t('ms_finance_unassigned'))}</th>`).join('')}</tr></thead><tbody>${periods.map(([period]) => `<tr><th scope="row">${esc(period)}</th>${types.map(([name]) => `<td>${esc(this.money(report.breakdown.get(period)?.get(name) || 0))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}`;
+    return `<section class="ms-finance-card"><h3>${esc(t('ms_finance_over_time'))}</h3>${this.table(periods,t('ms_finance_period'))}</section>${this.table(types,t('ms_finance_expense_type'))}${periods.length ? `<section class="ms-finance-card"><h3>${esc(t('ms_finance_type_period'))}</h3><div class="ms-finance-table ms-finance-breakdown"><table><thead><tr><th scope="col">${esc(t('ms_finance_period'))}</th>${types.map(([name]) => `<th scope="col">${esc(name || t('ms_finance_unassigned'))}</th>`).join('')}</tr></thead><tbody>${periods.map(([period]) => `<tr><th scope="row">${esc(period)}</th>${types.map(([name]) => `<td>${esc(this.money(report.breakdown.get(period)?.get(name) || 0))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}`;
   }
   dashboard() {
     const state = this.state(), projects = state.tab === 'projects';
     const filters = {...state,project:projects ? state.project : ''};
-    let body = this.filters(projects);
+    const invalidRange = state.from && state.to && state.to < state.from;
+    const report = invalidRange ? null : MindSpaceFinance.report(this.sheet,{...filters,projectsOnly:projects});
+    let body = invalidRange ? `<p role="alert" class="ms-finance-warning">${esc(t('error_date'))}</p>` : report.errors.length
+      ? `<p role="alert" class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))} ${esc(t('ms_finance_rows',{rows:report.errors.join(', ')}))}</p>` : this.charts(report);
+    body += `<section class="ms-finance-filter-panel" aria-label="${esc(t('ms_finance_filters'))}">${this.filters(projects)}</section>`;
+    if (report?.missingDates.length) body += `<p class="ms-finance-warning">${esc(t('ms_finance_missing_dates',{rows:report.missingDates.join(', ')}))}</p>`;
+    if (report && !report.errors.length) body += this.totals(report.total);
     if (projects) {
       body += `<div class="ms-finance-project-header"><p>${esc(t('ms_finance_projects_hint'))}</p>${this.space.can('edit') ? `<button type="button" class="btn primary" data-action="ms-finance-project-new">${icon('plus')}${esc(t('ms_finance_create_projects'))}</button>` : ''}</div>`;
-      const selected = this.sheet.finance.projects.filter(project => !state.project || project.name === state.project);
-      body += `<div class="ms-finance-projects">${selected.map(project => {
+      if (!invalidRange) body += `<div class="ms-finance-projects">${this.sheet.finance.projects.filter(project => !state.project || project.name === state.project).map(project => {
         const report = MindSpaceFinance.report(this.sheet,{...filters,project:project.name});
         return `<article class="ms-finance-card"><h3>${esc(project.name)}</h3><p>${esc(project.description)}</p><small>${esc(project.start || '—')} → ${esc(project.end || '—')}</small>${report.errors.length ? `<p class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))}</p>` : this.totals(report.total)}${this.space.can('edit') ? `<button type="button" class="text-btn" data-action="ms-finance-project-edit" data-project="${esc(project.name)}">${esc(t('ms_finance_edit_project'))}</button>` : ''}</article>`;
       }).join('')}</div>`;
     }
-    if (state.from && state.to && state.to < state.from) return body+`<p role="alert" class="ms-finance-warning">${esc(t('error_date'))}</p>`;
-    const report = MindSpaceFinance.report(this.sheet,{...filters,projectsOnly:projects});
-    if (report.missingDates.length) body += `<p class="ms-finance-warning">${esc(t('ms_finance_missing_dates',{rows:report.missingDates.join(', ')}))}</p>`;
-    if (report.errors.length) return body+`<p role="alert" class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))} ${esc(t('ms_finance_rows',{rows:report.errors.join(', ')}))}</p>`;
-    body += this.totals(report.total);
-    if (!report.rows.length) body += `<p class="ms-empty">${esc(t('ms_finance_empty'))}</p>`;
-    body += this.charts(report);
+    if (!report || report.errors.length) return body;
+    body += this.details(report);
     if (projects) body += `<section class="ms-finance-card"><h3>${esc(t('ms_finance_movements'))}</h3><div class="ms-finance-table"><table><thead><tr>${['date','description','ms_finance_project','ms_finance_expense_type','ms_ledger_income','ms_ledger_expense'].map(key => `<th>${esc(t(key))}</th>`).join('')}</tr></thead><tbody>${report.rows.map(row => `<tr><td>${esc(row.date)}</td><td>${esc(row.description)}</td><td>${esc(row.project)}</td><td>${esc(row.type || t('ms_finance_unassigned'))}</td><td>${esc(this.money(row.income))}</td><td>${esc(this.money(row.expense))}</td></tr>`).join('')}</tbody></table></div></section>`;
     return body;
   }

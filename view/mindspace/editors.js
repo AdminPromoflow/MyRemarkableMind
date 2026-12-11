@@ -265,8 +265,9 @@ class MindSpaceEditors {
 
   cellRange(start, end) {
     const [r1,c1] = MindSpaceSheet.address(start), [r2,c2] = MindSpaceSheet.address(end), keys = [];
+    const order = MindSpaceSheet.columnOrder(this.space.draft), first = order.indexOf(c1), last = order.indexOf(c2);
     for (let row = Math.min(r1,r2); row <= Math.max(r1,r2); row++) {
-      for (let col = Math.min(c1,c2); col <= Math.max(c1,c2); col++) keys.push(`${MindSpaceSheet.column(col)}${row+1}`);
+      for (let col = Math.min(first,last); col <= Math.max(first,last); col++) keys.push(`${MindSpaceSheet.column(order[col])}${row+1}`);
     }
     return keys;
   }
@@ -307,7 +308,7 @@ class MindSpaceEditors {
     });
     document.querySelectorAll('[data-ms-row-handle]').forEach(handle => {
       const row = handle.dataset.msRowHandle;
-      const selected = this.selectedCells.size === this.space.draft.columns && this.cellRange(`A${row}`,`${MindSpaceSheet.column(this.space.draft.columns-1)}${row}`).every(key => this.selectedCells.has(key));
+      const selected = this.selectedCells.size === this.space.draft.columns && this.cellRange(`A${row}`,`${MindSpaceSheet.column(MindSpaceSheet.columnOrder(this.space.draft).at(-1))}${row}`).every(key => this.selectedCells.has(key));
       handle.setAttribute('aria-pressed',String(selected));
     });
     const label = document.querySelector('[data-ms-style-address]');
@@ -315,12 +316,12 @@ class MindSpaceEditors {
   }
   focusCell(key) {
     this.keepCellSelection = true;
-    try { document.querySelector(`[data-ms-cell="${key}"]`)?.focus({preventScroll:true}); }
+    try { (document.querySelector(`[data-ms-cell="${key}"]`) || document.querySelector(`[data-action="ms-sheet-invoice"][data-cell="${key}"]`))?.focus({preventScroll:true}); }
     finally { this.keepCellSelection = false; }
   }
   selectRow(row) {
     this.editingCell = null; this.cell = `A${row}`; this.selectionAnchor = this.cell;
-    this.selectedCells = new Set(this.cellRange(this.cell,`${MindSpaceSheet.column(this.space.draft.columns-1)}${row}`));
+    this.selectedCells = new Set(this.cellRange(this.cell,`${MindSpaceSheet.column(MindSpaceSheet.columnOrder(this.space.draft).at(-1))}${row}`));
     this.syncCellSelection();
     const address = document.getElementById('ms-cell-address'), formula = document.querySelector('[data-ms-formula]');
     if (address) address.textContent = this.cell;
@@ -472,16 +473,17 @@ class MindSpaceEditors {
     this.space.draft.cell_styles = styles;
   }
   selectionBounds(keys = this.selectionKeys()) {
-    const points = keys.map(MindSpaceSheet.address), rows = points.map(point => point[0]), columns = points.map(point => point[1]);
+    const order = MindSpaceSheet.columnOrder(this.space.draft);
+    const points = keys.map(MindSpaceSheet.address), rows = points.map(point => point[0]), columns = points.map(point => order.indexOf(point[1]));
     return {top:Math.min(...rows),bottom:Math.max(...rows),left:Math.min(...columns),right:Math.max(...columns)};
   }
   copyCells(event) {
     if (!event.clipboardData) return;
-    const keys = new Set(this.selectionKeys()), {top,bottom,left,right} = this.selectionBounds(), rows = [];
+    const keys = new Set(this.selectionKeys()), {top,bottom,left,right} = this.selectionBounds(), rows = [], order = MindSpaceSheet.columnOrder(this.space.draft);
     for (let row = top; row <= bottom; row++) {
       const values = [];
       for (let column = left; column <= right; column++) {
-        const key = `${MindSpaceSheet.column(column)}${row+1}`;
+        const key = `${MindSpaceSheet.column(order[column])}${row+1}`;
         values.push(keys.has(key) ? this.space.draft.cells[key] || '' : null);
       }
       rows.push(values);
@@ -522,6 +524,7 @@ class MindSpaceEditors {
     const columns = scalar ? sheet.columns : Math.max(sheet.columns, bounds.left + Math.max(...values.map(row => row.length)));
     if (rows > 200 || columns > 52) { toast(t('ms_sheet_limit'), true); return; }
     const cells = {...sheet.cells}, pasted = [], resized = {...sheet, rows, columns};
+    const order = [...MindSpaceSheet.columnOrder(sheet), ...Array.from({length:columns-sheet.columns},(_,i) => sheet.columns+i)];
     const write = (key, value) => {
       if (value === null) return;
       pasted.push(key);
@@ -529,7 +532,7 @@ class MindSpaceEditors {
       if (value) cells[key] = value; else delete cells[key];
     };
     if (scalar) keys.forEach(key => write(key, values[0][0]));
-    else values.forEach((row,r) => row.forEach((value,c) => write(`${MindSpaceSheet.column(bounds.left+c)}${bounds.top+r+1}`, value)));
+    else values.forEach((row,r) => row.forEach((value,c) => write(`${MindSpaceSheet.column(order[bounds.left+c])}${bounds.top+r+1}`, value)));
     if (!pasted.some(key => !MindSpaceSheet.locked(resized, key))) return;
     sheet.rows = rows; sheet.columns = columns; sheet.cells = cells;
     MindSpaceSheet.prepare(sheet);
@@ -548,8 +551,8 @@ class MindSpaceEditors {
     if (finance && finance.state().tab !== 'movements') return `<div class="ms-sheet ms-finance">${finance.tabs()}<div id="ms-finance-panel" role="tabpanel" aria-labelledby="ms-finance-tab-${finance.state().tab}">${finance.dashboard()}</div></div>`;
     return `<div class="ms-sheet${ledger ? ' ms-ledger' : ''}">${finance ? finance.tabs() : ''}<div ${finance ? 'id="ms-finance-panel" role="tabpanel" aria-labelledby="ms-finance-tab-movements"' : ''}>
       <div class="ms-sheet-layout"><div class="ms-sheet-main"><div class="ms-formula-bar"><span id="ms-cell-address">${this.cell}</span><span aria-hidden="true">ƒx</span><input data-ms-formula aria-label="${esc(t('ms_formula'))}" maxlength="2000" ${!this.space.can('edit') || MindSpaceSheet.locked(sheet, this.cell) ? 'readonly' : ''} value="${esc(sheet.cells?.[this.cell] || '')}"></div>
-      <div class="ms-sheet-scroll"><table role="grid" aria-multiselectable="true" aria-label="${esc(this.space.active.name)}"><thead><tr><th></th>${Array.from({ length:sheet.columns }, (_,col) => `<th scope="col">${MindSpaceSheet.column(col)}</th>`).join('')}</tr></thead><tbody>
-      ${Array.from({ length:sheet.rows }, (_,row) => `<tr data-ms-sheet-row="${row + 1}" class="${row === 0 && sheet.template ? 'ms-template-header' : bands[row + 1]?.className || ''}" ${bands[row + 1]?.style || ''}><th scope="row">${this.space.can('edit') && (!sheet.template || row > 0) ? `<button type="button" class="ms-row-handle" data-ms-row-handle="${row+1}" aria-label="${esc(t('ms_move_row',{row:row+1}))}" aria-pressed="${this.selectedCells.size === sheet.columns && this.selectedCells.has(`A${row+1}`)}" title="${esc(t('ms_row_drag_hint'))}">${row+1}</button>` : row+1}</th>${Array.from({ length:sheet.columns }, (_,col) => {
+      <div class="ms-sheet-scroll"><table role="grid" aria-multiselectable="true" aria-label="${esc(this.space.active.name)}"><thead><tr><th></th>${MindSpaceSheet.columnOrder(sheet).map(col => `<th scope="col">${MindSpaceSheet.column(col)}</th>`).join('')}</tr></thead><tbody>
+      ${Array.from({ length:sheet.rows }, (_,row) => `<tr data-ms-sheet-row="${row + 1}" class="${row === 0 && sheet.template ? 'ms-template-header' : bands[row + 1]?.className || ''}" ${bands[row + 1]?.style || ''}><th scope="row">${this.space.can('edit') && (!sheet.template || row > 0) ? `<button type="button" class="ms-row-handle" data-ms-row-handle="${row+1}" aria-label="${esc(t('ms_move_row',{row:row+1}))}" aria-pressed="${this.selectedCells.size === sheet.columns && this.selectedCells.has(`A${row+1}`)}" title="${esc(t('ms_row_drag_hint'))}">${row+1}</button>` : row+1}</th>${MindSpaceSheet.columnOrder(sheet).map(col => {
         const key = `${MindSpaceSheet.column(col)}${row + 1}`;
         const back = returns.get(key) || '', locked = !this.space.can('edit') || MindSpaceSheet.locked(sheet, key), date = MindSpaceSheet.dateCell(sheet, key);
         const error = this.sheetCellError(key, evaluator);
@@ -764,7 +767,9 @@ class MindSpaceEditors {
     }
     if (type === 'change' && input.dataset.msCardStatus) this.moveCard(input.dataset.msCardStatus, input.value);
     if (type === 'change' && input.matches?.('[data-ms-habit-date]')) { S.date = input.value || today(); this.refresh(); }
-    const key = input.dataset.msCell;
+    const invoiceKey = input.closest?.('[data-action="ms-sheet-invoice"]')?.dataset?.cell;
+    if (invoiceKey && type === 'keydown' && ['Enter',' '].includes(event.key)) return;
+    const key = input.dataset.msCell || invoiceKey;
     if (key && type === 'copy') {
       if (this.selectedCells.size > 1 || this.editingCell !== key) this.copyCells(event);
       return;
@@ -785,14 +790,14 @@ class MindSpaceEditors {
       const direction = {ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[event.key];
       if (event.shiftKey && direction) {
         event.preventDefault();
-        const [row,col] = MindSpaceSheet.address(this.cell);
-        const next = `${MindSpaceSheet.column(Math.max(0,Math.min(space.draft.columns-1,col+direction[1])))}${Math.max(0,Math.min(space.draft.rows-1,row+direction[0]))+1}`;
+        const [row,col] = MindSpaceSheet.address(this.cell), order = MindSpaceSheet.columnOrder(space.draft);
+        const next = `${MindSpaceSheet.column(order[Math.max(0,Math.min(order.length-1,order.indexOf(col)+direction[1]))])}${Math.max(0,Math.min(space.draft.rows-1,row+direction[0]))+1}`;
         this.selectCell(next, {extend:true}); this.focusCell(next);
         document.querySelector(`[data-ms-cell="${next}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
-        event.preventDefault(); this.selectedCells = new Set(this.cellRange('A1', `${MindSpaceSheet.column(space.draft.columns-1)}${space.draft.rows}`));
+        event.preventDefault(); this.selectedCells = new Set(this.cellRange('A1', `${MindSpaceSheet.column(MindSpaceSheet.columnOrder(space.draft).at(-1))}${space.draft.rows}`));
         this.selectionAnchor = 'A1'; this.syncCellSelection(); return;
       }
       if (event.key === 'Escape') { event.preventDefault(); this.selectCell(key); return; }
@@ -841,7 +846,7 @@ class MindSpaceEditors {
   }
   exportSheet() {
     const sheet = this.space.draft, evaluator = new MindSpaceSheet(sheet);
-    const csv = Array.from({ length:sheet.rows }, (_,row) => Array.from({ length:sheet.columns }, (_,col) => {
+    const csv = Array.from({ length:sheet.rows }, (_,row) => MindSpaceSheet.columnOrder(sheet).map(col => {
       let value = evaluator.display(`${MindSpaceSheet.column(col)}${row + 1}`);
       if (/^[=+@-]/.test(value) && !Number.isFinite(Number(value))) value = `'${value}`;
       return `"${value.replaceAll('"','""')}"`;
