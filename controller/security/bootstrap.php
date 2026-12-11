@@ -21,6 +21,7 @@ spl_autoload_register(static function (string $class): void {
         'GoalsModel' => 'model/goals/goals.php',
         'GoalsController' => 'controller/goals/goals.php',
         'PlannerCardSync' => 'model/calendar/card-sync.php',
+        'PlannerDiagramSync' => 'model/calendar/diagram-sync.php',
         'CalendarController' => 'controller/calendar/calendar.php',
         'CategoriesModel' => 'model/categories/categories.php',
         'RoutinesModel' => 'model/routines/routines.php',

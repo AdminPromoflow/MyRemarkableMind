@@ -273,18 +273,21 @@ class HomePage extends PageController {
         this.active = S.data.diagrams?.find(item => item.id === this.mindspace.active.diagram_id) || null;
       }
     }
-    if (changedDiagram || !this.isEditing()) {
+    const externalUpdate = this.active && !this.isEditing(true) &&
+      S.data.diagrams?.some(item => item.id === this.active.id && item.version !== this.active.version);
+    if (changedDiagram || externalUpdate || !this.isEditing()) {
       this.active =
         S.data.diagrams?.find((item) => item.id === this.active?.id) ||
         S.data.diagrams?.find((item) => String(item.id) === new URL(location.href).searchParams.get('diagram')) ||
         S.data.diagrams?.[0] ||
         null;
-      this.selectedKey = 'root';
+      if (changedDiagram || !externalUpdate) this.selectedKey = 'root';
       this.nodes = this.treeFor(this.active);
+      if (!this.nodes.some(node => node.id === this.selectedKey)) this.selectedKey = 'root';
       this.connections = this.connectionsFor(this.active);
       this.hiddenConnections = this.connectionsFor(this.active, 'hidden_connections');
       this.connectionStyles = this.stylesFor(this.active);
-      this.name = this.nodes.find((node) => node.id === 'root')?.text || '';
+      this.name = this.nodes.find((node) => node.id === this.selectedKey)?.text || '';
       this.diagramTitle = this.active?.name || '';
       this.colorTheme = this.active?.color_theme || null;
       this.diagramColor = this.active?.diagram_color || null;
@@ -1359,6 +1362,7 @@ class HomePage extends PageController {
     if (action === 'delete-diagram-node') return this.nodeTools.remove();
     if (action === 'schedule-diagram-node') {
       this.commitName();
+      if (!await this.finishBeforeSwitch()) return;
       const node = this.ensureTree().find(item => item.id === this.selectedKey);
       this.menuOpen = false; this.syncNodeState();
       const source = !S.sharedWorkspace && this.active?.id ? {source_diagram_id:this.active.id, source_node_key:node.id} : {};
@@ -1437,12 +1441,13 @@ class HomePage extends PageController {
     }
   }
 
-  isEditing() {
+  isEditing(allowSelection = false) {
     if (this.mindspace?.enabled() && !this.mindspace.isDiagram()) return this.mindspace.isEditing();
     return !!(
       this.mindspace?.isEditing() ||
       this.draft ||
-      this.selected ||
+      (this.selected && !allowSelection) ||
+      (allowSelection && this.menuOpen) ||
       this.editing ||
       this.titleEditing ||
       this.saving ||

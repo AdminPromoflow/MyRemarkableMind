@@ -518,6 +518,61 @@ function savedEditor() {
   return fixture;
 }
 
+test('planner checkbox refresh updates a selected node without losing selection or keeping stale history', () => {
+  const {home, state, checkbox} = savedEditor();
+  home.selected = true;
+  home.active.nodes = home.snapshot();
+  home.nodes[0].checkbox = false;
+  home.active.nodes[0].checkbox = false;
+  home.history.checkpoint();
+  const updated = JSON.parse(JSON.stringify(home.active));
+  updated.version++;
+  updated.nodes[0].checkbox = true;
+  state.data.diagrams = [updated];
+  assert.equal(home.isEditing(), true);
+  assert.equal(home.isEditing(true), false, 'selection alone permits background synchronization');
+  home.render(); home.syncNodeState();
+  assert.equal(checkbox.hidden, false);
+  assert.equal(checkbox.checked, true);
+  assert.equal(home.selected, true);
+  assert.equal(home.active.version, updated.version);
+  assert.equal(home.hasChanges(), false);
+  assert.equal(home.history.past.length, 0, 'undo cannot restore the old checkbox after external progress');
+  home.menuOpen = true;
+  assert.equal(home.isEditing(true), true, 'open menus still protect interaction from a refresh');
+});
+
+test('planner refresh cannot overwrite unsaved diagram text or an active edit', () => {
+  const {home, state} = savedEditor();
+  const updated = JSON.parse(JSON.stringify(home.active));
+  updated.nodes = home.snapshot(); updated.nodes[0].checkbox = true; updated.version++;
+  home.name = 'Unsaved text'; home.nodes[0].text = home.name;
+  state.data.diagrams = [updated];
+  home.render();
+  assert.equal(home.active.version, 1);
+  assert.equal(home.nodes[0].text, 'Unsaved text');
+  assert.equal(home.isEditing(true), true);
+});
+
+test('refreshing a selected child checkbox preserves its own text and accepts the next completion update', () => {
+  const {home, state} = savedEditor();
+  home.nodes.push({id:'child',parent_id:'root',text:'Read every day',checkbox:false});
+  home.active.nodes = home.snapshot();
+  home.selectNode('child');
+  for (const checked of [true,false]) {
+    const updated = JSON.parse(JSON.stringify(home.active));
+    updated.version++;
+    updated.nodes.find(node => node.id === 'child').checkbox = checked;
+    state.data.diagrams = [updated];
+    home.render();
+    assert.equal(home.selectedKey, 'child');
+    assert.equal(home.name, 'Read every day');
+    assert.equal(home.nodes.find(node => node.id === 'child').text, 'Read every day');
+    assert.equal(home.nodes.find(node => node.id === 'child').checkbox, checked);
+    assert.equal(home.hasChanges(), false, 'a refresh must not turn a selected child into an unsaved edit');
+  }
+});
+
 test('item and cell links save the source before navigating across spaces', async () => {
   for (const target of [null, {type:'cell', id:'B3'}]) {
     const {home, state, navigations} = savedEditor();

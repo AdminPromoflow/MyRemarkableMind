@@ -286,6 +286,8 @@ try:
  test_card_calendar(ms_owner, ms_other, guest, check)
  from card_completion_acceptance import run as test_card_completion
  test_card_completion(ms_owner, ms_other, guest, check)
+ from diagram_planner_acceptance import run as test_diagram_planner
+ test_diagram_planner(ms_owner, ms_other, guest, check)
  from goals_acceptance import run as test_goals
  test_goals(ms_owner, ms_other, guest, check)
  from sheet_rows_acceptance import run as test_sheet_rows

@@ -140,7 +140,13 @@ final class CalendarModel extends BaseModel
             $this->db->run("UPDATE $table SET source_item_id=?,source_card_key=?,source_diagram_id=NULL,source_node_key=NULL WHERE id=? AND owner_user_id=?", [$source['item'],$source['key'],$id,$this->uid()]);
             return;
         }
+        $old = $this->db->one("SELECT source_diagram_id,source_node_key FROM $table WHERE id=? AND owner_user_id=?", [$id,$this->uid()]);
         $this->db->run("UPDATE $table SET source_diagram_id=?,source_node_key=?,source_item_id=NULL,source_card_key=NULL WHERE id=? AND owner_user_id=?", [...$source,$id,$this->uid()]);
+        if ($old) (new PlannerDiagramSync($this->db, $this->user))->setCheckbox(
+            ['source_diagram_id'=>$source[0], 'source_node_key'=>$source[1], 'owner_user_id'=>$this->uid()],
+            false,
+            (int) $old['source_diagram_id'] === $source[0] && $old['source_node_key'] === $source[1],
+        );
     }
 
     public function complete(array $d): void
@@ -152,6 +158,7 @@ final class CalendarModel extends BaseModel
         if ($d['completed']) $this->db->run('INSERT IGNORE INTO calendar_task_completions(task_id,completed_on) VALUES (?,?)', [$task['id'],$date]);
         else $this->db->run('DELETE FROM calendar_task_completions WHERE task_id=? AND completed_on=?', [$task['id'],$date]);
         if ($d['completed']) (new PlannerCardSync($this->db, $this->user))->complete($task);
+        (new PlannerDiagramSync($this->db, $this->user))->setCheckbox($task, $d['completed']);
     }
 
     public function delete(array $d): void
