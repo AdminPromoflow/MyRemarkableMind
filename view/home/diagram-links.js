@@ -329,7 +329,7 @@ class DiagramLinks {
           if (parent.matches('details')) parent.open = true;
         }
         selected?.scrollIntoView({block:'nearest'});
-      } else if (focus) trigger.focus();
+      } else if (focus) (destinationKind === 'spreadsheet' ? excel : trigger).focus();
     };
     const showDestinations = kind => {
       const open = treePanel.hidden || destinationKind !== kind;
@@ -337,7 +337,7 @@ class DiagramLinks {
       const sheets = documents.filter(item => item.kind === 'spreadsheet');
       const nav = treePanel.querySelector('.diagram-link-tree');
       nav.innerHTML = kind === 'all' ? this.destinationTreeHtml(tree,target.key,optionLabel)
-        : sheets.length ? this.destinationTreeHtml(sheets.map(item => ({...item,name:optionLabel(item),children:[]})),target.key,optionLabel)
+        : sheets.length ? this.destinationTreeHtml(sheets.map(item => ({...item,name:optionLabel(item),children:[]})),target.key,item => item.name)
         : `<p class="muted">${esc(t('ms_link_excel_empty'))}</p>`;
       nav.setAttribute('aria-label',t(kind === 'spreadsheet' ? 'ms_link_excel' : 'ms_link_element'));
       treePanel.querySelector('.diagram-link-tree-actions').hidden = kind !== 'all';
