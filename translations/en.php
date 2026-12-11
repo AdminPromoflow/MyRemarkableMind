@@ -508,6 +508,8 @@ return [
     'diagram_option_format' => 'Text',
     'diagram_option_link' => 'Link',
     'diagram_link_open' => 'Open linked element or selection',
+    'diagram_task_open' => 'View task in My day to day: {date}',
+    'error_diagram_task_missing' => 'The task is no longer available or has no scheduled date.',
     'diagram_link_parent' => 'Back to parent diagram',
     'diagram_link_child' => 'Open child diagram or topic',
     'diagram_link_path' => 'Diagram path',

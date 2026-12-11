@@ -5,7 +5,7 @@ class HomePage extends PageController {
     super(['create-diagram', 'retry-diagram', 'toggle-diagram-menu', 'toggle-diagram-branch', 'diagram-layout', 'diagram-colors', 'add-diagram-child', 'add-diagram-sibling',
       'diagram-checkbox-menu', 'diagram-checkbox-state', 'toggle-diagram-picker', 'select-diagram',
       'copy-diagram-node', 'cut-diagram-node', 'paste-diagram-node', 'delete-diagram-node', 'image-diagram-node', 'labels-diagram-node',
-      'schedule-diagram-node', 'link-diagram-node', 'open-diagram-link', 'open-diagram-return', 'choose-diagram-return', 'diagram-link-ancestor', 'diagram-link-child',
+      'schedule-diagram-node', 'link-diagram-node', 'open-diagram-link', 'open-diagram-task', 'open-diagram-return', 'choose-diagram-return', 'diagram-link-ancestor', 'diagram-link-child',
       'diagram-link-branch', 'diagram-link-menu', 'diagram-link-order']);
     this.nodeTools = new DiagramNodeTools(this);
     this.links = new DiagramLinks(this);
@@ -1372,6 +1372,7 @@ class HomePage extends PageController {
     if (action === 'image-diagram-node') return this.nodeTools.openImage();
     if (action === 'labels-diagram-node') return this.nodeTools.openLabels();
     if (action === 'link-diagram-node') return this.links.open();
+    if (action === 'open-diagram-task') return this.links.followTask(this.ensureTree().find(node => node.id === this.selectedKey), Number(button.dataset.taskId));
     if (action === 'open-diagram-link') return this.links.follow(this.ensureTree().find(node => node.id === this.selectedKey)?.link);
     if (action === 'choose-diagram-return') return this.links.chooseReturn(this.ensureTree().find(node => node.id === this.selectedKey));
     if (action === 'open-diagram-return') {

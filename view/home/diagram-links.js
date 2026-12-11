@@ -32,11 +32,42 @@ class DiagramLinks {
     const returns = this.navigation.incoming(node);
     const forward = node.link ? this.arrowButton('open-diagram-link', this.navigation.direction(node.link),
       t('diagram_link_open'), [this.targetDetails(node.link)]) : '';
+    const task = this.taskFor(node);
+    const date = task ? fmt(task.start_date, {dateStyle:'long'}) : '';
+    const calendar = task ? this.arrowButton('open-diagram-task', 'forward', t('diagram_task_open', {date}),
+      [{kindLabel:t('calendar'), diagram:date, partLabel:t('planner_task'), topic:task.name}], `data-task-id="${Number(task.id)}"`) : '';
     const details = returns.map(edge => ({ diagram: edge.diagram_name, topic: edge.text || t('diagram_link_untitled') }));
     const back = returns.length === 1 ? this.arrowButton('open-diagram-return', 'back', this.returnLabel(returns[0]), details,
       `data-return-diagram="${returns[0].diagram_id}" data-return-node="${esc(returns[0].node_id)}"`)
       : returns.length ? this.arrowButton('choose-diagram-return', 'back', t('diagram_link_returns'), details) : '';
-    return forward || back ? `<div class="diagram-topic-links">${forward}${back}</div>` : '';
+    return forward || calendar || back ? `<div class="diagram-topic-links">${forward}${calendar}${back}</div>` : '';
+  }
+
+  taskFor(node, tasks = S.data.calendar?.tasks || [], id = null) {
+    if (S.sharedWorkspace || !this.home.active?.id || !node) return null;
+    return tasks.find(task => Number(task.source_diagram_id) === Number(this.home.active.id) &&
+      task.source_node_key === node.id && task.recurrence !== 'pending' && task.start_date &&
+      (id === null || Number(task.id) === id)) || null;
+  }
+
+  async followTask(node, id) {
+    const home = this.home, generation = home.generation;
+    if (this.busy || S.sharedWorkspace || !this.taskFor(node, undefined, id)) return;
+    this.busy = true;
+    try {
+      let data;
+      do {
+        if (!await home.finishBeforeSwitch() || generation !== home.generation) return;
+        data = await home.makeRequest('data');
+        if (generation !== home.generation) return;
+      } while (home.saving || home.hasChanges());
+      const task = this.taskFor(node, data.calendar?.tasks || [], id);
+      if (!task) throw new Error(t('error_diagram_task_missing'));
+      S.data = data;
+      await navigate('calendar', {taskId:Number(task.id)});
+    } catch (error) {
+      if (generation === home.generation) home.showStatus(error.message, true);
+    } finally { this.busy = false; }
   }
 
   targetDetails(link) {

@@ -231,3 +231,4 @@ body.planner-is-dragging, body.planner-is-dragging * { cursor:grabbing !importan
   .planner-frequency > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #planner-form .form-footer { flex-wrap:wrap; }
 }
+.planner-note-row.is-linked-task { outline: 2px solid var(--lavender); outline-offset: 2px; border-radius: 4px; background: var(--lavender-wash); }

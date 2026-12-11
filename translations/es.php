@@ -508,6 +508,8 @@ return [
     'diagram_option_format' => 'Texto',
     'diagram_option_link' => 'Enlace',
     'diagram_link_open' => 'Abrir elemento o selección enlazada',
+    'diagram_task_open' => 'Ver tarea en Mi día a día: {date}',
+    'error_diagram_task_missing' => 'La tarea ya no está disponible o no tiene una fecha programada.',
     'diagram_link_parent' => 'Volver al diagrama padre',
     'diagram_link_child' => 'Abrir diagrama o cuadro hijo',
     'diagram_link_path' => 'Ruta de diagramas',

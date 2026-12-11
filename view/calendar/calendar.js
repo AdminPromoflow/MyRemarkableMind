@@ -649,6 +649,18 @@ class CalendarPage extends PageController {
 
   isEditing() { return !!this.drag?.started || !!this.savingOrder; }
 
+  revealTask(id) {
+    const key = `task:${Number(id)}`;
+    const page = this.notePages?.findIndex(rows => rows.some(({entry}) => plannerEntryKey(entry) === key));
+    if (!(page >= 0)) return;
+    S.plannerPage = page;
+    this.layoutNote?.();
+    const row = $(`[data-note-entry="${key}"]`);
+    row?.classList.add('is-linked-task');
+    row?.querySelector('.planner-note-name')?.focus({preventScroll:true});
+    row?.scrollIntoView({block:'nearest'});
+  }
+
   updateCategoryArrows() {
     const bar = $('.planner-category-bar'), filters = $('.planner-category-filters');
     if (!bar || !filters) return;

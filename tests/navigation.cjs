@@ -60,6 +60,19 @@ test('entering My Day Today preserves category selection and starts the category
   assert.equal(f.S.plannerCategoryScroll,0);assert.equal(f.S.plannerPage,0);
 });
 
+test('a diagram task opens its scheduled day and reveals its category and page after saving',async()=>{
+  const f=fixture();f.context.today=()=> '2026-12-11';
+  f.context.plannerCategoryKey=entry=>String(entry.category_id);
+  f.context.pageControllers.calendar={revealTask:id=>f.events.push(`reveal:${id}`)};
+  f.S.data={calendar:{tasks:[{id:7,start_date:'2027-01-02',recurrence:'once',category_id:3}]}};
+  f.S.plannerHiddenCategories=['3','4'];f.S.plannerMode='month';
+  await f.context.navigate('calendar',{taskId:7});
+  assert.equal(f.S.view,'calendar');assert.equal(f.S.date,'2027-01-02');assert.equal(f.S.month,'2027-01');
+  assert.equal(f.S.plannerMode,'note');assert.equal(f.location.href,'http://localhost/?view=calendar');
+  assert.equal(f.S.plannerHiddenCategories.join(','),'4');
+  assert.deepEqual(f.events,['url','reset','render','reveal:7']);
+});
+
 test('All main spaces returns to the directory and persists the directory on reload',async()=>{
   const f=fixture(); await f.context.navigate('mindspaces');
   assert.equal(f.location.href,'http://localhost/?view=mindspaces');

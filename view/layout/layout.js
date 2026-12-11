@@ -126,7 +126,7 @@ function personalPage() {
   return `<div class="planner-section-tabs" role="tablist" aria-label="${esc(t('planner_sections'))}">${['calendar','pendings'].map(view=>`<button id="planner-section-${view}" role="tab" aria-selected="${view === S.view}" aria-controls="planner-section-content" tabindex="${view === S.view ? 0 : -1}" data-view="${view}">${icon(view === 'calendar' ? 'calendar' : 'clock')}${t(view === 'calendar' ? 'calendar' : 'planner_pendings')}</button>`).join('')}</div><section id="planner-section-content" role="tabpanel" aria-labelledby="planner-section-${S.view}">${content}</section>`;
 }
 
-async function navigate(view) {
+async function navigate(view, {taskId} = {}) {
   if (S.sharedWorkspace) {
     if (!await pageControllers.home.mindspace.flush()) return;
     leaveSharedWorkspace();
@@ -138,7 +138,12 @@ async function navigate(view) {
     S.sharingTab = 'all'; S.sharePerson = null;
     S.shareFilter = { permission: '', category: '', owner: '', status: '', search: '' };
   }
-  if (view === 'calendar') { S.plannerMode = 'note'; S.plannerPage = 0; S.plannerCategoryScroll = 0; S.date = today(); S.month = S.date.slice(0, 7); }
+  const task = view === 'calendar' && S.data?.calendar?.tasks.find(entry => Number(entry.id) === taskId && entry.recurrence !== 'pending' && entry.start_date);
+  if (view === 'calendar') {
+    S.plannerMode = 'note'; S.plannerPage = 0; S.plannerCategoryScroll = 0;
+    S.date = task ? task.start_date : today(); S.month = S.date.slice(0, 7);
+    if (task) S.plannerHiddenCategories = S.plannerHiddenCategories.filter(key => key !== plannerCategoryKey(task));
+  }
   if (view === 'habits') {
     S.filter = { category: '', routine: '', status: 'active', search: '' };
     S.categoryId = null;
@@ -162,7 +167,8 @@ async function navigate(view) {
   document.body.classList.remove('menu-open');
   if (S.mode === 'admin' && !S.admin) S.admin = await api('admin');
   render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (task) pageControllers.calendar.revealTask(task.id);
+  else window.scrollTo({ top: 0, behavior: 'smooth' });
   if (view === 'profile' && !S.timezones) {
     S.timezones = await api('timezones');
     // Loading the timezone catalog must not erase a password/code being typed.

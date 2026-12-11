@@ -253,6 +253,7 @@ function editor({ draft = true, state = { user: { name: 'Aleina' }, data: { diag
   const windowListeners = new Map();
   let nextTimer = 0;
   const navigations = [];
+  const calendarNavigations = [];
   const location = { href: url, assign: (url) => navigations.push(url) };
   const history = { replaceState: (state, unused, url) => { location.href = url; } };
   const elements = [];
@@ -391,6 +392,8 @@ function editor({ draft = true, state = { user: { name: 'Aleina' }, data: { diag
     S: state,
     t: (key) => key === 'diagram_default_name' ? 'Nuevo diagrama' : key,
     esc: String,
+    fmt: date => date,
+    navigate: async (view, options) => calendarNavigations.push({view,...options}),
     icon: () => '',
     toast: () => {},
     renderTemplate: (template, values) => JSON.stringify({ template, ...values }),
@@ -428,7 +431,7 @@ function editor({ draft = true, state = { user: { name: 'Aleina' }, data: { diag
   return {
     checkbox, checkboxTool, checkboxMenu, checkboxOptions, checkboxScopes, addHandle,
     change: (target) => dispatch('change', target),
-    home, state, timers, stage, field, root, node, controls, tool, more, widthHandle, menu, menuItem, outside, document, windowListeners, location, navigations, title, titleLabel, titleInput,
+    home, state, timers, stage, field, root, node, controls, tool, more, widthHandle, menu, menuItem, outside, document, windowListeners, location, navigations, calendarNavigations, title, titleLabel, titleInput,
     addAlignmentLayer() {
       const scene = element('diagram-scene', 'diagram-scene', stage);
       return element('diagram-alignment-guides', 'diagram-alignment-guides', scene);
@@ -517,6 +520,64 @@ function savedEditor() {
   fixture.home.drawStage();
   return fixture;
 }
+
+test('scheduled tasks add calendar arrows alongside element links, excluding habits, pending tasks and other sources', () => {
+  const {home,state} = savedEditor(), node = home.nodes[0];
+  const task = {id:17,name:'A task',source_diagram_id:51,source_node_key:'root',recurrence:'once',start_date:'2026-12-20'};
+  state.data.calendar = {tasks:[]};
+  state.data.habits = [{...task,kind:'habit'}];
+  assert.doesNotMatch(home.links.badge(node), /open-diagram-task/);
+  for (const change of [{source_diagram_id:52},{source_node_key:'another'},{recurrence:'pending'},{start_date:null}]) {
+    state.data.calendar.tasks = [{...task,...change}];
+    assert.doesNotMatch(home.links.badge(node), /open-diagram-task/);
+  }
+  state.data.calendar.tasks = [task];
+  node.link = {diagram_id:52,node_id:null};
+  const html = home.links.badge(node);
+  assert.match(html, /open-diagram-link/);
+  assert.match(html, /open-diagram-task/);
+  assert.match(html, /data-task-id="17"/);
+  assert.match(html, /2026-12-20/);
+  task.start_date = '2027-01-02';
+  assert.match(home.links.badge(node), /2027-01-02/);
+  state.sharedWorkspace = {permissions:{edit:true}};
+  assert.doesNotMatch(home.links.badge(node), /open-diagram-task/);
+});
+
+test('calendar arrows save diagram edits and use the task’s latest scheduled date', async () => {
+  const {home,state,calendarNavigations} = savedEditor();
+  const task = {id:17,name:'Task',source_diagram_id:51,source_node_key:'root',recurrence:'once',start_date:'2026-12-20'};
+  state.data.calendar = {tasks:[task]};
+  home.name = 'Updated diagram text';
+  const calls = [];
+  home.makeRequest = async (action,data) => {
+    calls.push(action);
+    if (action === 'saveDiagram') return {...data,version:data.version+1};
+    return {...state.data,calendar:{tasks:[{...task,start_date:'2027-01-02'}]}};
+  };
+  await home.links.followTask(home.nodes[0],17);
+  assert.deepEqual(calls, ['saveDiagram','data']);
+  assert.equal(home.active.nodes[0].text, 'Updated diagram text');
+  assert.equal(state.data.calendar.tasks[0].start_date, '2027-01-02');
+  assert.deepEqual(calendarNavigations, [{view:'calendar',taskId:17}]);
+});
+
+test('calendar arrows stay in the diagram after a failed save, deleted task or removed schedule', async () => {
+  for (const failure of ['save','deleted','pending']) {
+    const {home,state,calendarNavigations} = savedEditor();
+    const task = {id:17,source_diagram_id:51,source_node_key:'root',recurrence:'once',start_date:'2026-12-20'};
+    state.data.calendar = {tasks:[task]};
+    if (failure === 'save') home.name = 'Unsaved text';
+    home.makeRequest = async action => {
+      if (action === 'saveDiagram') throw new Error('Save failed');
+      return {...state.data,calendar:{tasks:failure === 'deleted' ? [] : [{...task,recurrence:'pending',start_date:null}]}};
+    };
+    await home.links.followTask(home.nodes[0],17);
+    assert.deepEqual(calendarNavigations, []);
+    assert.ok(home.error);
+    assert.equal(home.links.busy, false);
+  }
+});
 
 test('planner checkbox refresh updates a selected node without losing selection or keeping stale history', () => {
   const {home, state, checkbox} = savedEditor();

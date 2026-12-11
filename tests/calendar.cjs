@@ -6,6 +6,20 @@ const context=vm.createContext({Intl,Date,document:{addEventListener(){}}});
 vm.runInContext(fs.readFileSync('view/global/ui.js','utf8') + '\n' + fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+'\nthis.testApi={scheduled,plannerEntries,plannerNotePages,plannerNoteTurn,plannerNoteRow,plannerNoteMonth,CalendarPage,plannerCategoryOptions,plannerCategoryFields,plannerPendingEntries,plannerPendingsPage,plannerPickerTime,S};',context);
 const {scheduled,plannerEntries,plannerNotePages,plannerNoteTurn,plannerNoteRow,plannerNoteMonth,CalendarPage,S}=context.testApi;
 const base={id:1,name:'<Task>',start_date:'2024-01-31',end_date:null,schedule_days:[1,3,5],recurrence:'monthly'};
+test('a linked task opens its own sheet and focuses its name without completing it',()=>{
+  const controller=new CalendarPage(), calls=[];
+  controller.notePages=[[{entry:{id:1,kind:'task'}}],[{entry:{id:7,kind:'task'}}]];
+  controller.layoutNote=()=>calls.push('layout');
+  const query=context.document.querySelector;
+  context.document.querySelector=selector=>{
+    assert.equal(selector,'[data-note-entry="task:7"]');
+    return {classList:{add:()=>calls.push('highlight')},querySelector:()=>({focus:()=>calls.push('focus')}),scrollIntoView:()=>calls.push('scroll')};
+  };
+  controller.revealTask(7);
+  assert.equal(S.plannerPage,1);assert.deepEqual(calls,['layout','highlight','focus','scroll']);
+  controller.revealTask(99);assert.equal(calls.length,4);
+  context.document.querySelector=query;
+});
 test('time picker preserves minutes and distinguishes midnight, noon and AM/PM',()=>{
   for(const [hour,minute,period,expected] of [[12,0,'AM','00:00'],[12,0,'PM','12:00'],[1,7,'AM','01:07'],[1,7,'PM','13:07'],[11,59,'AM','11:59'],[11,59,'PM','23:59']]) {
     assert.equal(context.testApi.plannerPickerTime(String(hour),String(minute),period),expected);
