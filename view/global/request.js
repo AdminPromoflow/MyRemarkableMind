@@ -17,7 +17,7 @@ class AjaxRequest {
         S.ownedWorkspace = sharedOwnCatalog(data);
         return {...data, ...result.workspace};
       }
-      if (['saveMindSpaceItem','moveSpreadsheetRow','getSpreadsheetInvoice','saveSpreadsheetInvoice','createMindSpaceItem','renameMindSpace','addMindSpaceHabit','moveMindSpaceItem','deleteMindSpaceItem','deleteMindSpace','saveDiagram','deleteDiagram','saveHabit','archiveHabit','complete'].includes(action)) {
+      if (['saveMindSpaceItem','moveSpreadsheetRow','getSpreadsheetInvoice','saveSpreadsheetInvoice','createMindSpaceItem','renameMindSpace','addMindSpaceHabit','moveMindSpaceItem','deleteMindSpaceItem','deleteMindSpace','saveDiagram','deleteDiagram','saveHabit','archiveHabit','complete','saveHabitExceptions','setHabitDayExcluded'].includes(action)) {
         return this.makeRequest('sharedMindSpaceAction', {share_id:shared.id, action, data:body ?? params}, {}, false);
       }
     }
@@ -65,6 +65,10 @@ class AjaxRequest {
       throw error;
     }
     sessionActivity.update(data.session);
+    if (S.user && body !== null && ['saveDiagram','saveCalendarEntry','completeCalendarTask','deleteCalendarTask','complete','saveHabit','archiveHabit','deleteHabit','saveHabitExceptions','setHabitDayExcluded'].includes(action)) {
+      // Only a change signal crosses tabs; each tab reads its authorized current data.
+      try { localStorage.setItem(`planner-sync:${location.pathname}:${S.user.id}`, `${Date.now()}:${Math.random()}`); } catch {}
+    }
     return data.result;
   }
 }

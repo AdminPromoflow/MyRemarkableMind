@@ -54,9 +54,8 @@ const base = 'http://127.0.0.1:8783';
       for (const checked of [true,false]) {
         await complete.click();
         await dayPage.waitForFunction(({id,kind,checked}) => plannerEntries(S.date).find(e => e.id === id && e.kind === kind)?.completed === checked && !S.busy, {id:entryId,kind,checked});
-        await diagramPage.bringToFront();
         try {
-          await diagramPage.waitForFunction(({key,checked}) => document.querySelector(`.diagram-root[data-node-key="${key}"] .diagram-task-checkbox`)?.checked === checked, {key,checked}, {timeout:25000});
+          await diagramPage.waitForFunction(({key,checked}) => document.querySelector(`.diagram-root[data-node-key="${key}"] .diagram-task-checkbox`)?.checked === checked, {key,checked}, {timeout:5000});
         } catch (error) {
           console.error('Diagram sync state', await diagramPage.evaluate(({key,checked}) => {
             const home = pageControllers.home;
@@ -70,6 +69,15 @@ const base = 'http://127.0.0.1:8783';
         }
         assert.equal(await checkbox.isChecked(), checked, 'another tab’s daily progress reaches the selected diagram node');
       }
+      for (const checked of [true,false]) {
+        await checkbox.click();
+        await diagramPage.waitForFunction(({id,kind,checked}) => {
+          const home = pageControllers.home;
+          return !home.saving && !home.hasChanges() && plannerEntries(today()).find(e => e.id === id && e.kind === kind)?.completed === checked;
+        }, {id:entryId,kind,checked});
+        await dayPage.waitForFunction(({id,kind,checked}) => plannerEntries(S.date).find(e => e.id === id && e.kind === kind)?.completed === checked && !S.busy, {id:entryId,kind,checked}, {timeout:5000});
+        assert.equal(await complete.getAttribute('aria-pressed'), String(checked), 'a diagram click updates the open daily planner without a reload');
+      }
       await complete.click();
       await dayPage.waitForFunction(({id,kind}) => plannerEntries(S.date).find(e => e.id === id && e.kind === kind)?.completed && !S.busy, {id:entryId,kind});
       await diagramPage.reload();
@@ -81,7 +89,7 @@ const base = 'http://127.0.0.1:8783';
     for (const {id,kind} of entries) await api(kind === 'task' ? 'deleteCalendarTask' : 'deleteHabit', {id});
     const latest = (await (await context.request.get(`${base}/api.php?action=diagrams`)).json()).result.find(d => d.id === diagram.id);
     await api('deleteDiagram', {id:diagram.id,version:latest.version});
-    console.log('Passed: task/habit creation, visible unchecked boxes, daily check/uncheck, selected-node cross-tab refresh and reload.');
+    console.log('Passed: task/habit creation, visible unchecked boxes, check/uncheck in both directions, immediate cross-tab refresh and reload.');
   } finally {
     await browser.close();
   }

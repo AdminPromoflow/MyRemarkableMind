@@ -15,6 +15,7 @@ spl_autoload_register(static function (string $class): void {
         'BaseModel' => 'model/base.php',
         'AccessPolicy' => 'controller/security/access.php',
         'Habits' => 'model/habits/habits.php',
+        'HabitExceptions' => 'model/habits/exceptions.php',
         'Schedule' => 'model/calendar/schedule.php',
         'ActivityPriority' => 'model/calendar/priority.php',
         'CalendarModel' => 'model/calendar/calendar.php',

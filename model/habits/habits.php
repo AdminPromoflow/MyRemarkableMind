@@ -50,7 +50,7 @@ final class Habits extends BaseModel
                 ]);
             }
         }
-        return $rows;
+        return (new HabitExceptions($this->db, $this->user))->attach($rows);
     }
 
     public function saveHabit(array $d): int
@@ -132,6 +132,7 @@ final class Habits extends BaseModel
             );
             $id = $this->db->id();
         }
+        if (array_key_exists('exceptions', $d)) (new HabitExceptions($this->db, $this->user))->save($id, $d['exceptions']);
         $priority = new ActivityPriority($this->db, $this->user);
         $priority->save('habits', $id, $d, $old ?? []);
         $priority->syncActivity('habits', $id, $d, !$old);
@@ -171,7 +172,9 @@ final class Habits extends BaseModel
 
     public function complete(array $d): void
     {
+        (new PlannerDiagramSync($this->db, $this->user))->lockActivity('habits', (int) ($d['habit_id'] ?? 0));
         $h = $this->habit((int) ($d['habit_id'] ?? 0), 'participant', true);
+        $h['exceptions'] = (new HabitExceptions($this->db, $this->user))->get((int) $h['id']);
         if (isset($d['user_id']) && (int) $d['user_id'] !== $this->uid()) {
             fail('error_forbidden', 403);
         }
@@ -214,5 +217,31 @@ final class Habits extends BaseModel
             (new PlannerDiagramSync($this->db, $this->user))->setCheckbox($h, $completed);
         }
         // No progress values are placed in a shared activity feed.
+    }
+
+    public function saveHabitExceptions(array $d): void
+    {
+        $h = $this->habit((int) ($d['id'] ?? 0), 'participant', true);
+        if (isset($d['user_id']) && (int) $d['user_id'] !== $this->uid()) fail('error_forbidden', 403);
+        (new HabitExceptions($this->db, $this->user))->save((int) $h['id'], $d['exceptions'] ?? null);
+    }
+
+    public function setHabitDayExcluded(array $d): void
+    {
+        $h = $this->habit((int) ($d['id'] ?? 0), 'participant', true);
+        if (isset($d['user_id']) && (int) $d['user_id'] !== $this->uid()) fail('error_forbidden', 403);
+        $date = HabitExceptions::date($d['date'] ?? null);
+        if (!is_bool($d['excluded'] ?? null)) fail('error_validation');
+        if ($h['status'] !== 'active' || !Schedule::occurs($h, $date, true)) fail('error_date');
+        $model = new HabitExceptions($this->db, $this->user);
+        $settings = $model->get((int) $h['id']);
+        $settings['included_dates'] = array_values(array_diff($settings['included_dates'], [$date]));
+        $settings['rules'] = array_values(array_filter($settings['rules'], static fn($rule) => !($rule['start_date'] === $date && $rule['end_date'] === $date)));
+        if ($d['excluded']) {
+            if (!HabitExceptions::excluded(['exceptions'=>$settings], $date)) $settings['rules'][] = ['start_date'=>$date, 'end_date'=>$date, 'weekdays'=>[]];
+        } elseif (HabitExceptions::excluded(['exceptions'=>$settings], $date)) {
+            $settings['included_dates'][] = $date;
+        }
+        $model->save((int) $h['id'], $settings);
     }
 }

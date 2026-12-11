@@ -280,6 +280,7 @@ final class SharingModel extends BaseModel
             }
             $item = ['user_id' => $uid, 'name' => $member['name'], 'visibility' => $vis];
             if ($vis !== 'none') {
+                $h['exceptions'] = (new HabitExceptions($this->db, $this->user))->get((int) $h['id'], $uid);
                 $from = max($start, $h['start_date'], $member['joined_on']);
                 $expected = 0;
                 for (
@@ -297,6 +298,7 @@ final class SharingModel extends BaseModel
                 );
                 $done = 0;
                 $fraction = 0;
+                $rows = array_values(array_filter($rows, static fn($row) => !HabitExceptions::excluded($h, $row['completed_on'])));
                 foreach ($rows as $row) {
                     if (Habits::scheduled($h, $row['completed_on'])) {
                         $fraction += min(1, (float) $row['amount'] / (float) $row['goal_at_time']);

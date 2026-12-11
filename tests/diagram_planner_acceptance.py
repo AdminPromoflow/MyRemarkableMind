@@ -86,3 +86,85 @@ def run(owner, other, guest, check):
     for entry_id in [task_id, unrelated]:
         owner.request('deleteCalendarTask', dict(id=entry_id))
     owner.request('deleteHabit', dict(id=habit_id))
+    reverse_sync(owner, other, guest, check)
+
+
+def reverse_sync(owner, other, guest, check):
+    today = owner.data()['today']
+    yesterday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
+    tomorrow = (datetime.date.fromisoformat(today) + datetime.timedelta(days=1)).isoformat()
+    habit_key, future_key = str(uuid.uuid4()), str(uuid.uuid4())
+    diagram = owner.request('saveDiagram', dict(name='Two-way checkboxes', client_key=str(uuid.uuid4()), nodes=[
+        dict(id='root', parent_id=None, text='Past task'),
+        dict(id=habit_key, parent_id='root', text='Daily habit'),
+        dict(id=future_key, parent_id='root', text='Future task'),
+    ]))
+    base = dict(kind='task', name='Linked task', recurrence='once', source_diagram_id=diagram['id'])
+    task = owner.request('saveCalendarEntry', dict(base, start_date=yesterday, source_node_key='root'))['id']
+    future = owner.request('saveCalendarEntry', dict(base, start_date=tomorrow, source_node_key=future_key))['id']
+    habit_data = dict(base, kind='habit', name='Daily habit', recurrence='daily', start_date=yesterday, source_node_key=habit_key, goal=3)
+    habit = owner.request('saveCalendarEntry', habit_data)['id']
+
+    def current():
+        return next(d for d in owner.data()['diagrams'] if d['id'] == diagram['id'])
+
+    def payload(changes):
+        saved = current()
+        nodes = copy.deepcopy(saved['nodes'])
+        for node in nodes:
+            if node['id'] in changes:
+                node['checkbox'] = changes[node['id']]
+        return dict(id=saved['id'], version=saved['version'], name=saved['name'], nodes=nodes, checkbox_changes=list(changes))
+
+    change = payload({'root': True})
+    guest.request('saveDiagram', change, 401)
+    owner.request('saveDiagram', change, 419, csrf=False)
+    other.request('saveDiagram', change, 404)
+    saved = owner.request('saveDiagram', change)
+    check(saved['planner_updates'] == [dict(kind='task', id=task, date=yesterday, completed=True)]
+          and any(c['task_id'] == task and c['completed_on'] == yesterday for c in owner.data()['calendar']['completions']),
+          'Checking a diagram task records its original scheduled date and returns confirmed progress atomically')
+    owner.request('saveDiagram', change, 409)
+    owner.request('saveDiagram', payload({'root': False}))
+    check(not any(c['task_id'] == task for c in owner.data()['calendar']['completions']), 'Unchecking the diagram removes the task completion from My day to day')
+
+    before = current()
+    owner.request('saveDiagram', payload({'root': True, future_key: True}), 422)
+    check(current() == before and not any(c['task_id'] in [task, future] for c in owner.data()['calendar']['completions']),
+          'A future activity rejects an entire branch checkbox edit without partial diagram or calendar writes')
+    owner.request('saveCalendarEntry', dict(base, id=future, recurrence='pending', source_node_key=future_key))
+    owner.request('saveDiagram', payload({future_key: True}), 422)
+    check(current() == before, 'Pending tasks cannot acquire fictitious dated completions from a diagram')
+
+    owner.request('complete', dict(habit_id=habit, date=yesterday, amount=3, note='Yesterday'))
+    check(next(n for n in current()['nodes'] if n['id'] == habit_key)['checkbox'] is False,
+          'A recurring diagram checkbox represents today, independently of historical completion')
+    stale = payload({})
+    next(n for n in stale['nodes'] if n['id'] == habit_key)['checkbox'] = True
+    stale['nodes'][0]['text'] = 'Text edited after a day change'
+    owner.request('saveDiagram', stale)
+    check(not any(c['habit_id'] == habit and c['completed_on'] == today for c in owner.data()['completions']),
+          'Saving unrelated text with a stale checkbox never fabricates today’s habit progress')
+    owner.request('complete', dict(habit_id=habit, date=today, amount=1, note='Keep this note'))
+    owner.request('saveCalendarEntry', dict(habit_data, id=habit, goal=10))
+    saved = owner.request('saveDiagram', payload({habit_key: True}))
+    record = saved['planner_updates'][0]['record']
+    check(float(record['amount']) == 3 and float(record['goal_at_time']) == 3 and record['note'] == 'Keep this note',
+          'Checking a diagram habit reaches its recorded goal while preserving its note')
+    owner.request('saveDiagram', payload({habit_key: False}))
+    logs = [c for c in owner.data()['completions'] if c['habit_id'] == habit]
+    check(len(logs) == 1 and logs[0]['completed_on'] == yesterday, 'Unchecking a diagram habit removes only today’s completion and keeps its history')
+
+    item_id = current()['mindspace_item_id']
+    owner.request('shareMindSpace', dict(target='item', id=item_id, email=other.boot()['user']['email'], permissions=dict(edit=True)))
+    share = next(s for s in other.data()['mindspace_shares']['incoming'] if s['item_id'] == item_id)
+    other.request('respondMindSpaceShare', dict(id=share['id'], status='accepted'))
+    other.request('sharedMindSpaceAction', dict(share_id=share['id'], action='saveDiagram', data=payload({'root': True})))
+    check(not any(c['task_id'] == task for c in owner.data()['calendar']['completions'])
+          and next(n for n in current()['nodes'] if n['id'] == 'root')['checkbox'] is False,
+          'A shared diagram editor cannot mark the owner’s private task as completed')
+    owner.request('revokeMindSpaceShare', dict(id=share['id']))
+    for task_id in [task, future]:
+        owner.request('deleteCalendarTask', dict(id=task_id))
+    owner.request('deleteHabit', dict(id=habit))
+    owner.request('deleteDiagram', dict(id=diagram['id'], version=current()['version']))

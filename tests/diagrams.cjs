@@ -2538,6 +2538,82 @@ test('rapid checkbox changes queue the latest state and preserve sibling task st
   assert.equal(home.hasChanges(), false);
 });
 
+test('confirmed diagram checkboxes update task and habit progress locally in both directions', async () => {
+  const {home,state} = savedEditor();
+  home.nodes[0].checkbox = false;
+  home.active.nodes = plain(home.nodes);
+  state.data.calendar = {completions:[{task_id:99,completed_on:'2026-12-10'}]};
+  state.data.completions = [{habit_id:7,completed_on:'2026-12-09',amount:3,goal_at_time:3,note:'History'}];
+  const requests = [];
+  home.makeRequest = async (action,data) => {
+    requests.push(plain(data));
+    const checked = data.nodes[0].checkbox;
+    return {...plain(data),version:data.version + 1,planner_updates:[
+      {kind:'task',id:17,date:'2026-12-10',completed:checked},
+      {kind:'habit',id:7,date:'2026-12-10',record:checked ? {habit_id:7,completed_on:'2026-12-10',amount:3,goal_at_time:3,note:'Keep note'} : null},
+    ]};
+  };
+  await home.setCheckbox(true);
+  assert.deepEqual(plain(state.data.calendar.completions), [{task_id:99,completed_on:'2026-12-10'},{task_id:17,completed_on:'2026-12-10'}]);
+  assert.equal(state.data.completions[1].note, 'Keep note');
+  assert.equal(home.active.planner_updates, undefined);
+  await home.setCheckbox(false);
+  assert.deepEqual(plain(state.data.calendar.completions), [{task_id:99,completed_on:'2026-12-10'}]);
+  assert.deepEqual(plain(state.data.completions), [{habit_id:7,completed_on:'2026-12-09',amount:3,goal_at_time:3,note:'History'}]);
+  assert.deepEqual(requests.map(request => request.checkbox_changes), [['root'],['root']]);
+  assert.equal(home.hasChanges(), false);
+});
+
+test('text-only saves carry no checkbox intent and adopt current planner state without retry loops', async () => {
+  const {home} = savedEditor();
+  home.nodes[0].checkbox = true;
+  home.active.nodes = plain(home.nodes);
+  home.name = 'Edited after midnight';
+  home.makeRequest = async (action,data) => {
+    assert.deepEqual(plain(data.checkbox_changes), []);
+    return {...plain(data),version:data.version + 1,nodes:data.nodes.map(node => ({...node,checkbox:false}))};
+  };
+  await home.save();
+  assert.equal(home.nodes[0].checkbox, false);
+  assert.equal(home.nodes[0].text, 'Edited after midnight');
+  assert.equal(home.hasChanges(), false);
+});
+
+test('linked checkboxes preserved by the server replace a local removal without repeated saves', async () => {
+  const {home,checkbox,timers} = savedEditor();
+  home.nodes[0].checkbox = false;
+  home.active.nodes = plain(home.nodes);
+  home.makeRequest = async (action,data) => ({...plain(data),version:data.version + 1,nodes:data.nodes.map(node => ({...node,checkbox:false}))});
+  await home.setCheckbox(null);
+  assert.equal(home.nodes[0].checkbox, false);
+  assert.equal(checkbox.hidden, false);
+  assert.equal(home.hasChanges(), false);
+  assert.equal(timers.size, 0);
+});
+
+test('rejected future completion rolls back its checkbox and preserves unrelated text for retry', async () => {
+  const {home,checkbox,state} = savedEditor();
+  home.nodes[0].checkbox = false;
+  home.active.nodes = plain(home.nodes);
+  state.data.calendar = {completions:[]};
+  home.name = 'Keep this text';
+  home.makeRequest = async () => { throw Object.assign(new Error('Invalid date'), {key:'error_date'}); };
+  await home.setCheckbox(true);
+  assert.equal(home.nodes[0].checkbox, false);
+  assert.equal(checkbox.checked, false);
+  assert.equal(home.nodes[0].text, 'Keep this text');
+  assert.equal(home.active.version, 1);
+  assert.equal(state.data.calendar.completions.length, 0);
+  assert.equal(home.hasChanges(), true);
+  assert.equal(home.error, 'Invalid date');
+  home.makeRequest = async (action,data) => {
+    assert.deepEqual(plain(data.checkbox_changes), []);
+    return {...plain(data),version:data.version + 1};
+  };
+  await home.save();
+  assert.equal(home.hasChanges(), false);
+});
+
 test('copy and paste clone a complete branch with new IDs, labels, image and width', async () => {
   const { home } = savedEditor();
   home.makeRequest = async (action, data) => ({ ...JSON.parse(JSON.stringify(data)), version: data.version + 1 });

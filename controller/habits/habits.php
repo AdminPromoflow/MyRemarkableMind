@@ -13,6 +13,8 @@ final class HabitsController
             'archiveHabit' => $model->archiveHabit($data),
             'deleteHabit' => $model->deleteHabit($data),
             'complete' => $model->complete($data),
+            'saveHabitExceptions' => $model->saveHabitExceptions($data),
+            'setHabitDayExcluded' => $model->setHabitDayExcluded($data),
             default => fail('error_not_found', 404),
         };
     }

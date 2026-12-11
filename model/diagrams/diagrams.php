@@ -17,7 +17,8 @@ final class DiagramsModel extends BaseModel
             $id === null ? [$this->uid()] : [$this->uid(), $id],
         );
         $byDiagram = [];
-        foreach ($nodes as $node) $byDiagram[$node['diagram_id']][] = self::nodeResponse($node);
+        $states = (new PlannerDiagramSync($this->db, $this->user))->states($id);
+        foreach ($nodes as $node) $byDiagram[$node['diagram_id']][] = self::nodeResponse($node, $states[$node['diagram_id']][$node['node_key']] ?? null);
         foreach ($diagrams as &$diagram) {
             $diagram['nodes'] = $byDiagram[$diagram['id']] ?? [];
             $diagram = self::diagramResponse($diagram);
@@ -25,10 +26,15 @@ final class DiagramsModel extends BaseModel
         return $diagrams;
     }
 
-    public function save(array $data): array
+    public function save(array $data, bool $syncActivities = true): array
     {
         $name = self::name($data, 'name');
         $nodes = array_key_exists('nodes', $data) ? self::validateNodes($data['nodes']) : null;
+        $checkboxChanges = $data['checkbox_changes'] ?? null;
+        if ($checkboxChanges !== null && (!is_array($checkboxChanges) || !array_is_list($checkboxChanges) || count($checkboxChanges) > 200 || $nodes === null)) fail('error_validation');
+        if ($checkboxChanges !== null) foreach ($checkboxChanges as $key) {
+            if (!is_string($key) || !in_array($key, array_column($nodes, 'id'), true)) fail('error_validation');
+        }
         $theme = $data['color_theme'] ?? null;
         if ($theme !== null) $theme = Validate::choice($theme, ['pastel','vivid','ocean','forest','sunset','mono','rainbow']);
         foreach (['diagram_color','canvas_color'] as $field) {
@@ -58,14 +64,16 @@ final class DiagramsModel extends BaseModel
         }
         // The diagram title and the central idea are independent. A title-only
         // update preserves every node, including the root text and its styling.
-        if ($writeNodes && $nodes !== null) $this->replaceNodes($id, $nodes);
+        $updates = $writeNodes && $nodes !== null ? $this->replaceNodes($id, $nodes, $syncActivities, $checkboxChanges) : [];
         if ($writeNodes && array_key_exists('color_theme', $data)) $this->db->run('UPDATE diagrams SET color_theme=? WHERE id=?', [$theme, $id]);
         foreach (['diagram_color','canvas_color'] as $field) {
             if ($writeNodes && array_key_exists($field, $data)) $this->db->run("UPDATE diagrams SET $field=? WHERE id=?", [$data[$field] === null ? null : strtolower($data[$field]), $id]);
         }
         if ($writeNodes && ($nodes !== null || array_key_exists('connections', $data) || array_key_exists('hidden_connections', $data) || array_key_exists('connection_styles', $data))) $this->saveConnections($id, $data);
         $diagram = $this->db->one('SELECT id,name,version,created_at,updated_at,connections_json,color_theme,diagram_color,canvas_color FROM diagrams WHERE id=? AND owner_user_id=?', [$id, $this->uid()]);
-        $diagram['nodes'] = array_map(self::nodeResponse(...), $this->db->all('SELECT * FROM diagram_nodes WHERE diagram_id=? ORDER BY sort_order', [$id]));
+        $states = (new PlannerDiagramSync($this->db, $this->user))->states($id)[$id] ?? [];
+        $diagram['nodes'] = array_map(static fn($node) => self::nodeResponse($node, $states[$node['node_key']] ?? null), $this->db->all('SELECT * FROM diagram_nodes WHERE diagram_id=? ORDER BY sort_order', [$id]));
+        if ($updates) $diagram['planner_updates'] = $updates;
         $diagram['mindspace_item_id'] = (new MindSpacesModel($this->db, $this->user))->attachDiagram($id);
         return self::diagramResponse($diagram);
     }
@@ -285,8 +293,11 @@ final class DiagramsModel extends BaseModel
         return $image;
     }
 
-    private function replaceNodes(int $id, array $nodes): void
+    private function replaceNodes(int $id, array $nodes, bool $syncActivities, ?array $checkboxChanges): array
     {
+        $sync = new PlannerDiagramSync($this->db, $this->user);
+        $states = $sync->states($id)[$id] ?? [];
+        $changes = [];
         $existingContent = [];
         foreach ($this->db->all('SELECT node_key,node_width,image_data,labels_json,checkbox_state,link_json FROM diagram_nodes WHERE diagram_id=?', [$id]) as $existing) {
             $existingContent[$existing['node_key']] = $existing;
@@ -319,6 +330,12 @@ final class DiagramsModel extends BaseModel
             if (!array_key_exists('width', $node)) $node['width'] = $existing['node_width'] ?? null;
             if (!array_key_exists('image', $node)) $node['image'] = $existing['image_data'] ?? null;
             if (!array_key_exists('checkbox', $node)) $node['checkbox'] = $existing['checkbox_state'] ?? null;
+            if (array_key_exists($node['id'], $states)) {
+                // Linked boxes always reflect progress. Shared editors cannot record the owner's progress.
+                // Merely saving text across midnight must not complete today's habit.
+                if (!$syncActivities || !is_bool($node['checkbox']) || ($checkboxChanges !== null && !in_array($node['id'], $checkboxChanges, true))) $node['checkbox'] = $states[$node['id']];
+                if ($existing && $node['checkbox'] !== $states[$node['id']]) $changes[$node['id']] = $node['checkbox'];
+            }
             if (!array_key_exists('labels', $node)) $node['labels'] = json_decode($existing['labels_json'] ?? '[]', true, 8, JSON_THROW_ON_ERROR);
             $imageBytes += strlen($node['image'] ?? '');
         }
@@ -337,9 +354,10 @@ final class DiagramsModel extends BaseModel
         foreach ($nodes as $node) {
             if ($node['parent_id'] !== null) $this->db->run('UPDATE diagram_nodes SET parent_key=? WHERE diagram_id=? AND node_key=?', [$node['parent_id'], $id, $node['id']]);
         }
+        return $sync->fromDiagram($id, $changes);
     }
 
-    private static function nodeResponse(array $node): array
+    private static function nodeResponse(array $node, ?bool $plannerCheckbox = null): array
     {
         return [
             'id' => $node['node_key'], 'parent_id' => $node['parent_key'], 'text' => $node['text'],
@@ -351,7 +369,7 @@ final class DiagramsModel extends BaseModel
             'y' => $node['position_y'] === null ? null : (float) $node['position_y'],
             'width' => $node['node_width'] === null ? null : (float) $node['node_width'],
             'image' => $node['image_data'],
-            'checkbox' => $node['checkbox_state'] === null ? null : (bool) $node['checkbox_state'],
+            'checkbox' => $plannerCheckbox ?? ($node['checkbox_state'] === null ? null : (bool) $node['checkbox_state']),
             'labels' => json_decode($node['labels_json'] ?? '[]', true, 8, JSON_THROW_ON_ERROR),
             // Keep the legacy representation for topics without a link.
             ...($node['link_json'] === null ? [] : ['link' => json_decode($node['link_json'], true, 8, JSON_THROW_ON_ERROR)]),

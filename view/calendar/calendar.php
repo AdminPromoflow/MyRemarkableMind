@@ -4,6 +4,7 @@
     <h1 class="sr-only">{{title}}</h1>
     <div class="planner-note-toolbar">
       <button class="text-btn" data-action="today">{{todayLabel}}</button>
+      {{skipped}}
       <button class="btn secondary" data-action="planner-add">{{addIcon}}{{addLabel}}</button>
     </div>
     <div class="planner-paper-stage">

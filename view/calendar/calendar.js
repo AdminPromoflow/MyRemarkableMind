@@ -285,6 +285,7 @@ function plannerForm(entry = null, defaults = {}) {
     ${activityPriorityFields(value)}
     ${plannerPendingField(value)}
     ${plannerScheduleFields(value,entry && kind === 'habit' && entry.recurrence === 'once' ? null : kind)}
+    ${habitExceptionsFields(value)}
     <details class="planner-description" ${value.description ? 'open' : ''}><summary>${t('planner_optional_description')}</summary>${textarea('description','description',value.description || '')}</details>
     ${entry?.recurrence && !['once','pending'].includes(entry.recurrence) ? `<p class="field-help">${t('planner_edit_series')}</p>` : ''}
     ${formFooter('save',canDelete ? `<button type="button" class="text-btn danger" data-action="${kind === 'habit' ? 'planner-delete-habit' : 'planner-delete'}" data-id="${entry.id}">${icon('trash')}${t(kind === 'habit' ? 'planner_delete_habit' : 'planner_delete_task')}</button>` : '')}
@@ -293,6 +294,7 @@ function plannerForm(entry = null, defaults = {}) {
   const form = $('#planner-form');
   bindActivityPriority(form);
   bindPlannerSchedule(form);
+  bindHabitExceptions(form);
   const syncCategory = () => {
     const isNew = $('[name=category_choice]',form).value === 'new';
     $('[data-new-planner-category]',form).hidden = !isNew;
@@ -319,6 +321,7 @@ function plannerForm(entry = null, defaults = {}) {
     if (source?.source_diagram_id) { data.source_diagram_id=source.source_diagram_id; data.source_node_key=source.source_node_key; }
     if (source?.source_item_id) { data.source_item_id=source.source_item_id; data.source_card_key=source.source_card_key; }
     try {
+      Object.assign(data,habitExceptionsData(form));
       if (data.recurrence === 'weekly' && !data.schedule_days.length) throw new Error(t('error_schedule'));
       if (data.recurrence_rule && Object.values(data.recurrence_rule).some(v=>Array.isArray(v) && !v.length)) throw new Error(t('error_planner_selection'));
       if ((S.view === 'mindspaces' || S.sharedWorkspace) && !await pageControllers.home.mindspace.flush()) throw new Error(t('error_server'));
@@ -489,7 +492,7 @@ function plannerEntry(entry, date, compact = false) {
   const isHabit = entry.kind === 'habit', color = plannerEntryColor(entry);
   return `<article class="planner-entry ${entry.completed ? 'is-done' : ''} ${isHabit ? 'is-habit' : 'is-task'} ${compact ? 'compact' : ''}" style="--planner-color:${color}">
     ${compact ? '' : `<button class="planner-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress') + ': ' + entry.name)}" aria-pressed="${entry.completed}" ${date > today() ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
-    <button class="planner-entry-content" data-action="${isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit'}" data-id="${entry.id}" data-date="${date}"><strong>${esc(entry.name)}</strong><span>${entry.scheduled_time ? entry.scheduled_time.slice(0,5) + ' · ' : ''}${t('planner_'+entry.kind)}</span></button>${plannerDiagramReturn(entry)}${activityPriorityFlags(entry)}
+    <button class="planner-entry-content" data-action="${isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit'}" data-id="${entry.id}" data-date="${date}"><strong>${esc(entry.name)}</strong><span>${entry.scheduled_time ? entry.scheduled_time.slice(0,5) + ' · ' : ''}${t('planner_'+entry.kind)}</span></button>${plannerDiagramReturn(entry)}${activityPriorityFlags(entry)}${isHabit && !compact ? habitSkipButton(entry,date) : ''}
   </article>`;
 }
 
@@ -541,6 +544,7 @@ function plannerNoteRow(entry, date, lines = 1, measure = false) {
     ${plannerDiagramReturn(entry,measure)}
     ${plannerNoteSchedule(entry,measure)}
     ${activityPriorityFlags(entry,!measure)}
+    ${isHabit ? habitSkipButton(entry,date,measure) : ''}
     ${measure || entry.unfinished_date ? '<span class="planner-drag-handle"></span>' : `<button type="button" class="planner-drag-handle" data-planner-drag aria-label="${esc(t('planner_reorder', {name:entry.name}))}" title="${esc(t('planner_drag_hint'))}"><span aria-hidden="true">⠿</span></button>`}
   </div>`;
 }
@@ -579,6 +583,7 @@ function plannerNoteMonth() {
 
 function calendarPage() {
   return renderTemplate('calendar', {
+    skipped:skippedHabits(S.date).length ? `<button class="text-btn" data-action="habit-skipped-list" data-date="${S.date}">${t('habit_skipped_count',{count:skippedHabits(S.date).length})}</button>` : '',
     title:esc(t('calendar')), addLabel:t('planner_add'), addIcon:icon('plus'), todayLabel:t('today'),
     mode:S.plannerMode || 'note', content:S.plannerMode === 'month' ? plannerNoteMonth() : plannerNoteSheet(),
   });

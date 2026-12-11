@@ -252,7 +252,7 @@ document.addEventListener('submit', async (event) => {
     delete d.confirm_password;
     if (d.recurrence_rule !== undefined) d.recurrence_rule = JSON.parse(d.recurrence_rule);
     if ($('[data-goal-picker]',form)) d.goal_ids = values.getAll('goal_ids').map(Number);
-    Object.assign(d,activityPriorityData(form));
+    Object.assign(d,activityPriorityData(form),habitExceptionsData(form));
     if (['saveHabit', 'saveTemplate'].includes(action))
       d.schedule_days = values.getAll('schedule_days').map(Number);
     for (const name of [
@@ -357,8 +357,8 @@ $('#modal').addEventListener('cancel', (event) => {
   S.confirmAction = null;
 });
 let refreshInFlight = false;
-async function syncQuietly() {
-  if (!S.user || document.hidden || refreshInFlight || S.busy) return;
+async function syncQuietly(allowHidden = false) {
+  if (!S.user || (document.hidden && !allowHidden) || refreshInFlight || S.busy) return;
   refreshInFlight = true;
   try {
     const userId = S.user.id;
@@ -385,7 +385,10 @@ async function syncQuietly() {
     refreshInFlight = false;
   }
 }
-window.addEventListener('focus', syncQuietly);
+window.addEventListener('focus', () => void syncQuietly());
+window.addEventListener('storage', event => {
+  if (S.user && event.key === `planner-sync:${location.pathname}:${S.user.id}`) void syncQuietly(true);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncQuietly(); });
 setInterval(syncQuietly, 15000);
 (async () => {

@@ -51,6 +51,8 @@ return [
     'archiveHabit' => 'habits',
     'deleteHabit' => 'habits',
     'complete' => 'habits',
+    'saveHabitExceptions' => 'habits',
+    'setHabitDayExcluded' => 'habits',
     'saveCategory' => 'categories',
     'joinCategory' => 'categories',
     'leaveCategory' => 'categories',

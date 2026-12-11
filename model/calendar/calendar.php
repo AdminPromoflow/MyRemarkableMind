@@ -151,6 +151,7 @@ final class CalendarModel extends BaseModel
 
     public function complete(array $d): void
     {
+        (new PlannerDiagramSync($this->db, $this->user))->lockActivity('calendar_tasks', (int) ($d['id'] ?? 0));
         $task = $this->task((int) ($d['id'] ?? 0));
         $date = Validate::date($d['date'] ?? $this->today());
         if ($date > $this->today() || !Schedule::occurs($task, $date)) fail('error_date');

@@ -215,6 +215,7 @@ final class MindSpaceShares extends BaseModel
             $habits = array_values(array_filter((new Habits($this->db, $scope['owner']))->list(), fn($habit) => in_array($habit['id'], $habitIds, true)));
             foreach ($habits as &$habit) { $habit['permission'] = $permissions['edit'] ? 'editor' : 'viewer'; $habit['group'] = null; $habit['progress_consent'] = 'none'; }
             unset($habit);
+            $habits = (new HabitExceptions($this->db, $this->user))->attach($habits);
         }
         $categories = $habits ? $this->db->all('SELECT * FROM habit_categories WHERE id IN (' . implode(',', array_fill(0, count($habits), '?')) . ')', array_column($habits, 'category_id')) : [];
         $completions = $habitIds ? $this->db->all('SELECT habit_id,completed_on,amount,goal_at_time,note FROM habit_completions WHERE user_id=? AND habit_id IN (' . implode(',', array_fill(0, count($habitIds), '?')) . ')', [$this->uid(), ...$habitIds]) : [];
@@ -234,7 +235,7 @@ final class MindSpaceShares extends BaseModel
         $right = match ($action) {
             'getSpreadsheetInvoice' => null,
             'saveSpreadsheetInvoice', 'moveSpreadsheetRow' => 'edit',
-            'saveMindSpaceItem', 'createMindSpaceItem', 'renameMindSpace', 'addMindSpaceHabit', 'saveDiagram', 'saveHabit', 'complete' => 'edit',
+            'saveMindSpaceItem', 'createMindSpaceItem', 'renameMindSpace', 'addMindSpaceHabit', 'saveDiagram', 'saveHabit', 'complete', 'saveHabitExceptions', 'setHabitDayExcluded' => 'edit',
             'moveMindSpaceItem' => 'move', 'deleteMindSpaceItem', 'deleteMindSpace', 'deleteDiagram', 'archiveHabit' => 'delete',
             default => fail('error_not_found', 404),
         };
@@ -243,9 +244,10 @@ final class MindSpaceShares extends BaseModel
             $item = array_values(array_filter($scope['items'], fn($row) => $row['kind'] === 'diagram' && (int) $row['diagram_id'] === $id))[0] ?? null;
             if (!$item) fail('error_not_found', 404);
             if ($action === 'saveDiagram' && isset($data['nodes'])) $this->validateLinks($data['nodes'], $scope, $id);
-            return (new DiagramsModel($this->db, $scope['owner']))->{$action === 'saveDiagram' ? 'save' : 'delete'}($data);
+            $diagrams = new DiagramsModel($this->db, $scope['owner']);
+            return $action === 'saveDiagram' ? $diagrams->save($data, false) : $diagrams->delete($data);
         }
-        if (in_array($action, ['saveHabit', 'complete', 'archiveHabit'], true)) {
+        if (in_array($action, ['saveHabit', 'complete', 'archiveHabit', 'saveHabitExceptions', 'setHabitDayExcluded'], true)) {
             $habitId = (int) ($data[$action === 'complete' ? 'habit_id' : 'id'] ?? 0);
             $habitIds = array_merge([], ...array_map(static fn($row) => $row['kind'] === 'habits' ? $row['content']['habit_ids'] : [], $scope['items']));
             if (!in_array($habitId, $habitIds, true)) fail('error_not_found', 404);

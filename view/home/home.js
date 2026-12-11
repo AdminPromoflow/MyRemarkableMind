@@ -1500,6 +1500,8 @@ class HomePage extends PageController {
     const data = this.active
       ? { id: this.active.id, version: this.active.version, name, nodes }
       : { client_key: this.draft.client_key, name, nodes };
+    const previous = new Map(this.treeFor(this.active).map(node => [node.id,node.checkbox ?? null]));
+    data.checkbox_changes = nodes.filter(node => previous.has(node.id) && (node.checkbox ?? null) !== previous.get(node.id)).map(node => node.id);
     data.connections = this.connections.map((edge) => ({ ...edge }));
     data.hidden_connections = this.hiddenConnections.map((edge) => ({ ...edge }));
     data.connection_styles = this.stylesFor({ connection_styles: this.connectionStyles });
@@ -1516,6 +1518,16 @@ class HomePage extends PageController {
     try {
       const diagram = await this.makeRequest('saveDiagram', data);
       if (generation !== this.generation) return;
+      for (const update of diagram.planner_updates || []) {
+        if (update.kind === 'task') {
+          S.data.calendar.completions = (S.data.calendar.completions || []).filter(record => Number(record.task_id) !== update.id || record.completed_on !== update.date);
+          if (update.completed) S.data.calendar.completions.push({task_id:update.id,completed_on:update.date});
+        } else if (update.kind === 'habit') {
+          S.data.completions = (S.data.completions || []).filter(record => Number(record.habit_id) !== update.id || record.completed_on !== update.date);
+          if (update.record) S.data.completions.push(update.record);
+        }
+      }
+      delete diagram.planner_updates;
       diagram.nodes ||= nodes.map((node) => ({ ...node }));
       diagram.connections ||= data.connections;
       diagram.hidden_connections ||= data.hidden_connections;
@@ -1526,6 +1538,8 @@ class HomePage extends PageController {
       // Keep any pan/zoom made while the new diagram's first save was pending.
       this.syncViewport(created);
       for (const node of diagram.nodes) {
+        const local = this.nodes?.find(item => item.id === node.id), sent = nodes.find(item => item.id === node.id);
+        if (local && sent && local.checkbox === sent.checkbox) local.checkbox = node.checkbox;
         this.childDrafts.delete(node.id);
         this.draftOrigins.delete(node.id);
         this.submittedChildren.delete(node.id);
@@ -1538,10 +1552,21 @@ class HomePage extends PageController {
       this.mindspace.adoptDiagram(diagram);
       this.rememberDiagram();
       this.syncToolbar();
+      this.syncNodeState();
       this.showStatus(t('diagram_saved'));
       saved = true;
     } catch (error) {
-      if (generation === this.generation) this.showStatus(error.message, true);
+      if (generation === this.generation) {
+        if (error.key === 'error_date') {
+          for (const key of data.checkbox_changes) {
+            const local = this.nodes?.find(node => node.id === key), sent = nodes.find(node => node.id === key);
+            if (local && local.checkbox === sent.checkbox) local.checkbox = previous.get(key);
+          }
+          this.syncNodeState();
+          this.history.reconcile();
+        }
+        this.showStatus(error.message, true);
+      }
     } finally {
       if (generation === this.generation) {
         this.saving = false;

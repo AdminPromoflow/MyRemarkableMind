@@ -280,6 +280,8 @@ try:
  test_mindspace_sharing(ms_owner, ms_other, eve, guest, check)
  from calendar_acceptance import run as test_calendar
  test_calendar(ms_owner, ms_other, guest, check)
+ from habit_exceptions_acceptance import run as test_habit_exceptions
+ test_habit_exceptions(ms_owner, ms_other, guest, check)
  from calendar_order_acceptance import run as test_calendar_order
  test_calendar_order(ms_owner, ms_other, guest, check)
  from card_calendar_acceptance import run as test_card_calendar

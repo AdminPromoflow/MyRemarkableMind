@@ -15,6 +15,19 @@ function goalPicker(entry = {}) {
   </fieldset>`;
 }
 
+function goalHabitFullyExcluded(entry, range, cutoff) {
+  if (!entry.exceptions?.rules?.length || !entry.start_date || entry.recurrence === 'pending') return false;
+  const start = [entry.start_date,entry.tracking_start || entry.start_date,range?.start || entry.start_date].sort().at(-1);
+  const end = [cutoff,range?.end || cutoff,entry.end_date || cutoff].sort()[0];
+  let excluded = false;
+  for (let date = start; date <= end; date = shift(date,1)) {
+    if (!scheduled(entry,date,true)) continue;
+    if (!habitExcluded(entry,date)) return false;
+    excluded = true;
+  }
+  return excluded;
+}
+
 // Count recorded completions, not a guess based on today's schedule. A recurring
 // task contributes once per completed date; its board card is not counted again.
 function goalsReport(range = null, data = S.data) {
@@ -28,7 +41,7 @@ function goalsReport(range = null, data = S.data) {
   const logs = new Map();
   const addLog = (key,date) => { if (!logs.has(key)) logs.set(key,new Set()); logs.get(key).add(date); };
   for (const log of data.calendar?.completions || []) addLog(`task:${log.task_id}`,log.completed_on);
-  for (const log of data.completions || []) if (Number(log.amount) >= Number(log.goal_at_time)) addLog(`habit:${log.habit_id}`,log.completed_on);
+  for (const log of data.completions || []) if (Number(log.amount) >= Number(log.goal_at_time) && !habitExcluded(habits.get(Number(log.habit_id)),log.completed_on)) addLog(`habit:${log.habit_id}`,log.completed_on);
   const inRange = date => date && date <= (data.today || today()) && (!range || date >= range.start && date <= range.end);
   const links = data.goals?.links || [];
   return (data.goals?.items || []).map(goal => {
@@ -36,6 +49,7 @@ function goalsReport(range = null, data = S.data) {
     for (const link of ownLinks.filter(link => link.kind !== 'card')) {
       const entry = (link.kind === 'task' ? tasks : habits).get(Number(link.id));
       if (!entry || range?.category && String(entry.category_id || 'none') !== range.category) continue;
+      if (entry.kind === 'habit' && goalHabitFullyExcluded(entry,range,data.today || today())) continue;
       const key = entry.source_item_id && entry.source_card_key ? `card:${entry.source_item_id}:${entry.source_card_key}` : `${entry.kind}:${entry.id}`;
       if (!groups.has(key)) groups.set(key,{key,entry,dates:new Set()});
       for (const date of logs.get(`${entry.kind}:${entry.id}`) || []) if (inRange(date)) groups.get(key).dates.add(date);

@@ -141,7 +141,25 @@ function habitCategory(h) {
   return h.category_key ? t(h.category_key) : h.category_name;
 }
 
-function scheduled(h, date) {
+function habitExcluded(h, date) {
+  const settings = h?.exceptions;
+  if (!settings || settings.included_dates?.includes(date)) return false;
+  return (settings.rules || []).some(rule => date >= rule.start_date && (!rule.end_date || date <= rule.end_date)
+    && (!rule.weekdays.length || rule.weekdays.includes(dayNum(date))));
+}
+
+function habitSkipButton(h, date, measure = false) {
+  if (h.permission === 'viewer' || h.status !== 'active' || !scheduled(h, date)) return '';
+  const label = t('habit_skip_day', {name:h.name});
+  return measure ? '<span class="habit-skip-day"></span>' : `<button type="button" class="habit-skip-day" data-action="habit-skip-day" data-id="${h.id}" data-date="${date}" aria-label="${esc(label)}" title="${esc(label)}">${icon('close')}</button>`;
+}
+
+function skippedHabits(date) {
+  return (S.data.habits || []).filter(h => h.status === 'active' && h.permission !== 'viewer' && habitExcluded(h,date) && scheduled(h,date,true));
+}
+
+function scheduled(h, date, ignoreExceptions = false) {
+  if (!ignoreExceptions && habitExcluded(h, date)) return false;
   if (h.recurrence === 'pending') return false;
   if (date < (h.tracking_start || h.start_date) || date < h.start_date || (h.end_date && date > h.end_date)) return false;
   const recurrence = h.recurrence || 'weekly';
@@ -166,6 +184,7 @@ function completion(h, date) {
 }
 
 function done(h, date) {
+  if (habitExcluded(h, date)) return false;
   const c = completion(h, date);
   return !!c && Number(c.amount) >= Number(c.goal_at_time);
 }
@@ -265,7 +284,7 @@ function habitRow(h, compact = false) {
       h.status === 'active' &&
       scheduled(h, S.date) &&
       S.date <= today();
-  return `<article class="habit-row ${isDone ? 'is-done' : ''}" style="--category-color:${esc(h.color)}"><button class="habit-check" data-action="toggle-habit" data-id="${h.id}" aria-label="${esc(t('record_progress'))}: ${esc(h.name)}" aria-pressed="${isDone}" ${canComplete ? '' : `disabled title="${t('future_hint')}"`}>${isDone ? icon('check') : ''}</button><span class="habit-symbol">${icon(h.icon)}</span><button class="habit-title" data-action="habit-detail" data-id="${h.id}"><strong>${esc(h.name)}</strong><span>${esc(habitCategory(h))}${h.description ? ' <span class="separator">·</span> ' + esc(h.description) : ''}</span></button><div class="habit-meta">${h.scheduled_time ? `<span>${icon('clock')}${h.scheduled_time.slice(0, 5)}</span>` : ''}${!compact ? `<small>${c ? Number(c.amount) : 0} / ${goalLabel(h)}</small>` : ''}</div><button class="icon-btn" data-action="habit-detail" data-id="${h.id}" aria-label="${esc(h.name)}">${icon('chevron')}</button></article>`;
+  return `<article class="habit-row ${isDone ? 'is-done' : ''}" style="--category-color:${esc(h.color)}"><button class="habit-check" data-action="toggle-habit" data-id="${h.id}" aria-label="${esc(t('record_progress'))}: ${esc(h.name)}" aria-pressed="${isDone}" ${canComplete ? '' : `disabled title="${t('future_hint')}"`}>${isDone ? icon('check') : ''}</button><span class="habit-symbol">${icon(h.icon)}</span><button class="habit-title" data-action="habit-detail" data-id="${h.id}"><strong>${esc(h.name)}</strong><span>${esc(habitCategory(h))}${h.description ? ' <span class="separator">·</span> ' + esc(h.description) : ''}</span></button><div class="habit-meta">${h.scheduled_time ? `<span>${icon('clock')}${h.scheduled_time.slice(0, 5)}</span>` : ''}${!compact ? `<small>${c ? Number(c.amount) : 0} / ${goalLabel(h)}</small>` : ''}</div>${habitSkipButton(h,S.date)}<button class="icon-btn" data-action="habit-detail" data-id="${h.id}" aria-label="${esc(h.name)}">${icon('chevron')}</button></article>`;
 }
 
 function categoryCard(c, compact = false) {

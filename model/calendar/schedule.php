@@ -60,8 +60,9 @@ final class Schedule
         return json_encode($normalized, JSON_THROW_ON_ERROR);
     }
 
-    public static function occurs(array $entry, string $date): bool
+    public static function occurs(array $entry, string $date, bool $ignoreExceptions = false): bool
     {
+        if (!$ignoreExceptions && HabitExceptions::excluded($entry, $date)) return false;
         if (($entry['recurrence'] ?? '') === 'pending') return false;
         $start = $entry['start_date'];
         if ($date < max($start, $entry['tracking_start'] ?? $start) || (!empty($entry['end_date']) && $date > $entry['end_date'])) return false;
