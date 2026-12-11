@@ -38,6 +38,8 @@
 .planner-note-lines, .planner-note-measure { position:absolute; top:21.54%; left:10.4%; right:10.2%; height:63.18%; }
 .planner-note-measure { height:auto; visibility:hidden; pointer-events:none; }
 .planner-note-row { display:flex; align-items:flex-start; gap:8px; height:calc(var(--note-rule) * var(--note-lines)); min-width:0; font-size:clamp(12px,2.5cqw,16px); }
+.planner-diagram-return { display:grid; place-items:center; flex:none; width:24px; height:var(--note-rule,28px); }
+.planner-diagram-return .diagram-topic-link { width:24px; height:24px; max-height:100%; }
 .planner-note-check { position:relative; width:24px; height:var(--note-rule); flex:none; display:grid; place-items:center; padding:0; color:#3f4539; }
 .planner-note-check::before { content:''; width:12px; height:12px; border:1px solid color-mix(in srgb,var(--planner-color) 60%,#42463d); border-radius:2px; }
 .planner-note-check[aria-pressed=true]::before { background:var(--planner-color); border-color:var(--planner-color); }

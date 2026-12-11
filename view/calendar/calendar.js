@@ -465,11 +465,31 @@ function plannerCategoryFilters() {
   return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" title="${esc(category.name)}">${plannerFlagIcon()}<span>${esc(category.name)}</span></button>`).join('')}</div>${arrow('right')}</div>`;
 }
 
+function plannerDiagramSource(entry, diagrams = S.data.diagrams || []) {
+  if (S.sharedWorkspace || entry?.kind !== 'task' || !entry.source_diagram_id || !entry.source_node_key) return null;
+  const diagram = diagrams.find(item => Number(item.id) === Number(entry.source_diagram_id));
+  const node = diagram?.nodes?.find(item => item.id === entry.source_node_key);
+  return node ? {diagram,node} : null;
+}
+
+function plannerDiagramReturn(entry, measure = false) {
+  const source = plannerDiagramSource(entry);
+  if (!source) return '';
+  // Reserve the same width while measuring names for the daily sheet pagination.
+  if (measure) return '<span class="planner-diagram-return" aria-hidden="true"></span>';
+  const {diagram,node} = source, topic = node.text || t('diagram_link_untitled');
+  const label = t('diagram_link_return_to', {name:`${diagram.name} · ${topic}`});
+  const details = [{diagram:diagram.name,topic}];
+  return `<span class="planner-diagram-return"><button type="button" class="diagram-topic-link" data-action="planner-open-diagram" data-id="${Number(entry.id)}"
+    data-topic-link-details="${esc(JSON.stringify(details))}" aria-label="${esc(label)}">
+    <span class="diagram-link-direction" aria-hidden="true">←</span></button></span>`;
+}
+
 function plannerEntry(entry, date, compact = false) {
   const isHabit = entry.kind === 'habit', color = plannerEntryColor(entry);
   return `<article class="planner-entry ${entry.completed ? 'is-done' : ''} ${isHabit ? 'is-habit' : 'is-task'} ${compact ? 'compact' : ''}" style="--planner-color:${color}">
     ${compact ? '' : `<button class="planner-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress') + ': ' + entry.name)}" aria-pressed="${entry.completed}" ${date > today() ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
-    <button class="planner-entry-content" data-action="${isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit'}" data-id="${entry.id}" data-date="${date}"><strong>${esc(entry.name)}</strong><span>${entry.scheduled_time ? entry.scheduled_time.slice(0,5) + ' · ' : ''}${t('planner_'+entry.kind)}</span></button>${activityPriorityFlags(entry)}
+    <button class="planner-entry-content" data-action="${isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit'}" data-id="${entry.id}" data-date="${date}"><strong>${esc(entry.name)}</strong><span>${entry.scheduled_time ? entry.scheduled_time.slice(0,5) + ' · ' : ''}${t('planner_'+entry.kind)}</span></button>${plannerDiagramReturn(entry)}${activityPriorityFlags(entry)}
   </article>`;
 }
 
@@ -518,6 +538,7 @@ function plannerNoteRow(entry, date, lines = 1, measure = false) {
     ${measure ? '<span class="planner-note-check"></span>' : `<button class="planner-note-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress')+': '+entry.name)}" aria-pressed="${entry.completed}" ${disabled ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
     <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t('category'))}" aria-describedby="${tooltipId}">${plannerFlagIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(category.name)}</span>`}</span>
     ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}</button>`}
+    ${plannerDiagramReturn(entry,measure)}
     ${plannerNoteSchedule(entry,measure)}
     ${activityPriorityFlags(entry,!measure)}
     ${measure || entry.unfinished_date ? '<span class="planner-drag-handle"></span>' : `<button type="button" class="planner-drag-handle" data-planner-drag aria-label="${esc(t('planner_reorder', {name:entry.name}))}" title="${esc(t('planner_drag_hint'))}"><span aria-hidden="true">⠿</span></button>`}
@@ -589,7 +610,7 @@ function plannerPendingsPage() {
 
 class CalendarPage extends PageController {
   constructor() {
-    super(['date-prev','date-next','today','pick-date','calendar-date','planner-calendar-toggle','planner-month-prev','planner-month-next','planner-note-date','planner-note-prev','planner-note-next','planner-filter-category','planner-categories-left','planner-categories-right','planner-schedule-details','planner-add','planner-edit','planner-delete','planner-delete-habit','planner-edit-habit','planner-complete']);
+    super(['date-prev','date-next','today','pick-date','calendar-date','planner-calendar-toggle','planner-month-prev','planner-month-next','planner-note-date','planner-note-prev','planner-note-next','planner-filter-category','planner-categories-left','planner-categories-right','planner-schedule-details','planner-add','planner-edit','planner-delete','planner-delete-habit','planner-edit-habit','planner-complete','planner-open-diagram']);
     for (const type of ['pointerover','focusin']) document.addEventListener(type,event => {
       const schedule = event.target.closest?.('.planner-note-schedule');
       if (schedule && !schedule.contains(event.relatedTarget)) schedule.classList.remove('is-dismissed');
@@ -648,6 +669,23 @@ class CalendarPage extends PageController {
   }
 
   isEditing() { return !!this.drag?.started || !!this.savingOrder; }
+
+  async openDiagramSource(id) {
+    if (S.busy || S.sharedWorkspace || this.isEditing()) return;
+    const userId = S.user?.id, view = S.view, date = S.date;
+    S.busy = true;
+    try {
+      const data = await this.makeRequest('data');
+      if (S.user?.id !== userId || S.view !== view || S.date !== date || S.sharedWorkspace) return;
+      const task = data.calendar?.tasks.find(entry => Number(entry.id) === id);
+      const source = plannerDiagramSource(task && {...task,kind:'task'}, data.diagrams || []);
+      if (!source) throw new Error(t('error_planner_diagram_missing'));
+      S.data = data;
+      await pageControllers.home.openDiagram(source.diagram.id, source.node.id);
+    } finally {
+      if (S.user?.id === userId) S.busy = false;
+    }
+  }
 
   revealTask(id) {
     const key = `task:${Number(id)}`;
@@ -810,6 +848,7 @@ class CalendarPage extends PageController {
   }
 
   async handleAction(action, el, id) {
+    if (action === 'planner-open-diagram') return this.openDiagramSource(id);
     if (action === 'planner-schedule-details') {
       el.closest('.planner-note-schedule').classList.remove('is-dismissed');
       el.focus({preventScroll:true});

@@ -24,14 +24,15 @@ const base = 'http://127.0.0.1:8783';
     date.setUTCDate(date.getUTCDate()+30);
     const scheduled = date.toISOString().slice(0,10);
     date.setUTCDate(date.getUTCDate()+1);
-    const rescheduled = date.toISOString().slice(0,10), habitKey = randomUUID();
+    const rescheduled = date.toISOString().slice(0,10), habitKey = randomUUID(), taskKey = randomUUID();
     const target = await api('saveDiagram',{name:'Existing link',client_key:randomUUID()});
     const diagram = await api('saveDiagram',{name:'Enlace a Mi día a día',client_key:randomUUID(),nodes:[
-      {id:'root',parent_id:null,text:'Z Preparar propuesta',link:{diagram_id:target.id,node_id:null}},
+      {id:'root',parent_id:null,text:'Planificación'},
+      {id:taskKey,parent_id:'root',text:'Z Preparar propuesta',link:{diagram_id:target.id,node_id:null}},
       {id:habitKey,parent_id:'root',text:'Leer cada día'},
     ]});
     await page.goto(`${base}/?diagram=${diagram.id}`);
-    const root = page.locator('#diagram-root'), link = root.locator('[data-action=open-diagram-task]');
+    const root = page.locator(`#diagram-root-${taskKey}`), link = root.locator('[data-action=open-diagram-task]');
     await root.locator('.diagram-node').click();
     await root.locator('[data-action=toggle-diagram-menu]').click();
     await root.locator('[data-action=schedule-diagram-node]').click();
@@ -59,14 +60,28 @@ const base = 'http://127.0.0.1:8783';
     assert.ok(await page.evaluate(()=>S.plannerPage>0),'the link opens the sheet containing the task');
     assert.equal(await row.evaluate(el=>el.classList.contains('is-linked-task')),true);
     assert.equal(await row.locator('.planner-note-name').evaluate(el=>el===document.activeElement),true);
+    const back = row.locator('[data-action=planner-open-diagram]');
+    await back.hover();
+    await page.locator('#diagram-topic-tooltip').waitFor({state:'visible'});
+    assert.match(await page.locator('#diagram-topic-tooltip').innerText(),/Enlace a Mi día a día/);
+    assert.equal(await page.locator(`[data-note-entry="habit:${habit}"] [data-action=planner-open-diagram]`).count(),0);
     await page.locator('.planner-note').screenshot({path:'tests/.runtime/diagram-task-link-day.png'});
-    await page.goto(`${base}/?diagram=${diagram.id}`);
+    await back.click();
+    await page.waitForFunction(({id,key})=>pageControllers.home.active?.id===id && pageControllers.home.selectedKey===key,{id:diagram.id,key:taskKey});
+    assert.equal(await root.locator('.diagram-task-checkbox').isChecked(),false,'returning does not complete the task');
     await link.waitFor({state:'visible'});
     await api('saveCalendarEntry',{...task,kind:'task',start_date:rescheduled});
     await link.click();
     await page.waitForFunction(date=>S.view==='calendar' && S.date===date,rescheduled);
     await row.waitFor({state:'visible'});
-    await page.goto(`${base}/?diagram=${diagram.id}`);
+    await page.setViewportSize({width:390,height:844});
+    await back.waitFor({state:'visible'});
+    const bounds=await back.boundingBox();
+    assert.ok(bounds.x>=0 && bounds.x+bounds.width<=390,'the return arrow remains accessible on mobile');
+    await page.locator('.planner-note').screenshot({path:'tests/.runtime/calendar-diagram-return-mobile.png'});
+    await back.click();
+    await page.waitForFunction(({id,key})=>pageControllers.home.active?.id===id && pageControllers.home.selectedKey===key,{id:diagram.id,key:taskKey});
+    await page.setViewportSize({width:1280,height:950});
     await link.waitFor({state:'visible'});
     await api('saveCalendarEntry',{...task,kind:'task',recurrence:'pending'});
     await page.reload();
@@ -80,6 +95,6 @@ const base = 'http://127.0.0.1:8783';
       const current=(await get('diagrams')).find(d=>d.id===id);
       await api('deleteDiagram',{id,version:current.version});
     }
-    console.log('Passed: automatic task link, existing links, no habit link, scheduled date, hidden category, pagination, rescheduling and pending tasks.');
+    console.log('Passed: bidirectional task links, exact child focus, desktop/mobile return, no habit links, scheduled date, pagination, rescheduling and pending tasks.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
