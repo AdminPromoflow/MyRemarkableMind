@@ -208,6 +208,9 @@
 .ms-finance-totals > div { padding:16px; background:var(--lavender-wash); border:1px solid var(--line); border-radius:10px; }
 .ms-finance-totals dt { color:var(--muted); font-size:.8rem; }
 .ms-finance-totals dd { margin:8px 0 0; font-size:1.25rem; font-weight:600; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.ms-finance-summary-totals { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.ms-finance-summary-totals [data-ms-finance-total='general'] { border-color:var(--purple); }
+@media(max-width:800px) { .ms-finance-summary-totals { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .ms-finance-charts { display:grid; grid-template-columns:minmax(0,1fr); margin-bottom:18px; }
 .ms-finance-card { border:1px solid var(--line); background:var(--surface); border-radius:16px; padding:22px; min-width:0; margin-bottom:14px; overflow-wrap:anywhere; }
 .ms-finance-card h3 { margin:0 0 14px; font-size:1rem; }

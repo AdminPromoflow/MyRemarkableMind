@@ -114,7 +114,7 @@ class MindSpaceFinance {
     const drill = event.target.closest?.('[data-ms-finance-drill]');
     if (drill && (type === 'click' || type === 'keydown' && ['Enter',' '].includes(event.key))) {
       const view = drill.dataset.msFinanceDrill;
-      if (!['overview','income','expense'].includes(view)) return false;
+      if (!['overview','income','other','expense'].includes(view)) return false;
       event.preventDefault(); this.state().chart = view; this.editor.refresh();
       document.querySelector(view === 'overview' ? '[data-ms-finance-drill="income"]' : '.ms-finance-chart-back')?.focus({preventScroll:true});
       return true;
@@ -221,14 +221,29 @@ class MindSpaceFinance {
   totals(total) {
     return `<dl class="ms-finance-totals">${['income','expense','balance'].map(name => `<div><dt>${esc(t(name === 'balance' ? 'ms_finance_net' : `ms_ledger_${name}`))}</dt><dd>${esc(this.money(total[name]))}</dd></div>`).join('')}</dl>`;
   }
+  static allocations(total) {
+    // Round each 10% allocation to cents before summing B; refunds round symmetrically.
+    const rounded = Number((BigInt(Math.abs(total.income))+5n)/10n);
+    const tenth = rounded ? rounded*Math.sign(total.income) : 0;
+    const other = tenth*3, general = total.income-other-total.expense;
+    return {tenth,other,general,valid:Number.isSafeInteger(general)};
+  }
+  summaryTotals(total) {
+    const {other,general} = MindSpaceFinance.allocations(total);
+    const values = [['income',total.income],['other',other],['expense',total.expense],['general',general]];
+    return `<dl class="ms-finance-totals ms-finance-summary-totals">${values.map(([name,amount]) => `<div data-ms-finance-total="${name}"><dt>${esc(t(`ms_finance_total_${name}`))}</dt><dd>${esc(this.money(amount))}</dd></div>`).join('')}</dl>`;
+  }
   table(entries,label) {
-    return `<div class="ms-finance-table"><table><thead><tr><th scope="col">${esc(label)}</th>${['income','expense','balance'].map(name => `<th scope="col">${esc(t(name === 'balance' ? 'ms_finance_net' : `ms_ledger_${name}`))}</th>`).join('')}</tr></thead><tbody>${entries.map(([name,total]) => `<tr><th scope="row">${esc(name || t('ms_finance_unassigned'))}</th>${['income','expense','balance'].map(field => `<td>${esc(this.money(total[field]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const balanceLabel = this.state().tab === 'summary' ? 'ms_finance_before_other' : 'ms_finance_net';
+    return `<div class="ms-finance-table"><table><thead><tr><th scope="col">${esc(label)}</th>${['income','expense','balance'].map(name => `<th scope="col">${esc(t(name === 'balance' ? balanceLabel : `ms_ledger_${name}`))}</th>`).join('')}</tr></thead><tbody>${entries.map(([name,total]) => `<tr><th scope="row">${esc(name || t('ms_finance_unassigned'))}</th>${['income','expense','balance'].map(field => `<td>${esc(this.money(total[field]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   summaryGroups(report, view) {
     if (view === 'overview') return [
-      {id:'income',name:t('ms_finance_income_types'),amount:report.total.income,color:'#36a994'},
-      {id:'expense',name:t('ms_finance_expense_types'),amount:report.total.expense,color:'#8d70d0'}
+      {id:'income',name:t('ms_finance_total_income'),amount:report.total.income,color:'#36a994'},
+      {id:'other',name:t('ms_finance_total_other'),amount:MindSpaceFinance.allocations(report.total).other,color:'#659ad1'},
+      {id:'expense',name:t('ms_finance_total_expense'),amount:report.total.expense,color:'#8d70d0'}
     ];
+    if (view === 'other') return ['saving','debt','investment'].map((name,index) => ({name:t(`ms_finance_allocation_${name}`),amount:MindSpaceFinance.allocations(report.total).tenth,color:['#659ad1','#e9a25b','#36a994'][index]}));
     const names = MindSpaceFinance.choices(this.sheet,`${view}_types`), palette = ['#36a994','#659ad1','#8d70d0','#e9a25b','#cd76a0','#99a966'];
     return [...report.types].filter(([name,total]) => total[view] !== 0 || names.includes(name))
       .map(([name,total],index) => ({name:name || t('ms_finance_unassigned'),amount:total[view],color:palette[index%palette.length]}));
@@ -241,10 +256,10 @@ class MindSpaceFinance {
   }
   summaryDistribution(report) {
     const view = this.state().chart || 'overview', overview = view === 'overview', groups = this.summaryGroups(report,view);
-    const title = t(overview ? 'ms_finance_income_expense' : `ms_finance_${view}_types`);
+    const title = t(overview ? 'ms_finance_abc' : view === 'other' ? 'ms_finance_total_other' : `ms_finance_${view}_types`);
     const signed = groups.some(group => group.amount < 0), sum = groups.reduce((total,group) => total+group.amount,0);
-    const center = this.money(overview ? report.total.balance : sum);
-    const centerLabel = t(overview ? 'ms_finance_net' : 'ms_finance_selected_total');
+    const center = this.money(overview ? MindSpaceFinance.allocations(report.total).general : sum);
+    const centerLabel = t(overview ? 'ms_finance_total_general' : 'ms_finance_selected_total');
     const drill = group => group.id ? `data-ms-finance-drill="${group.id}"` : '';
     const accessibleName = group => `${group.name}: ${this.money(group.amount)}${group.id ? `. ${t('ms_finance_view_breakdown')}` : ''}`;
     const item = group => `<${group.id ? 'button type="button"' : 'div'} class="ms-finance-chart-item" ${drill(group)} style="--segment-color:${group.color}" ${group.id ? `aria-label="${esc(accessibleName(group))}"` : ''}><i aria-hidden="true"></i><span>${esc(group.name)}</span><strong>${esc(this.money(group.amount))}</strong>${group.id ? '<span aria-hidden="true">›</span>' : ''}</${group.id ? 'button' : 'div'}>`;
@@ -260,7 +275,7 @@ class MindSpaceFinance {
       }).join('');
       content = `<div class="ms-finance-donut ms-finance-summary-donut" role="group" aria-label="${esc(title+'. '+centerLabel+': '+center)}"><svg viewBox="0 0 180 180" role="group" aria-label="${esc(title)}"><circle class="ms-finance-donut-track" cx="90" cy="90" r="70" fill="none" stroke-width="20"/>${arcs}</svg><div class="ms-finance-donut-center" aria-hidden="true"><span>${esc(centerLabel)}</span><strong>${esc(center)}</strong></div></div><ul class="ms-finance-distribution-legend ms-finance-summary-legend">${groups.map(group => `<li>${item(group)}</li>`).join('')}</ul>`;
     }
-    return `<section class="ms-finance-card ms-finance-distribution" data-ms-finance-chart="${view}"><header class="ms-finance-chart-heading"><div><span class="ms-finance-eyebrow">${esc(t('ms_finance_distribution'))}</span><h3>${esc(title)}</h3></div>${overview ? '' : `<button type="button" class="text-btn ms-finance-chart-back" data-ms-finance-drill="overview">← ${esc(t('ms_finance_back_overview'))}</button>`}</header>${content}<div class="ms-finance-chart-footer"><p>${esc(t(overview ? 'ms_finance_drill_hint' : 'ms_finance_detail_hint'))}</p></div></section>`;
+    return `<section class="ms-finance-card ms-finance-distribution" data-ms-finance-chart="${view}"><header class="ms-finance-chart-heading"><div><span class="ms-finance-eyebrow">${esc(t('ms_finance_distribution'))}</span><h3>${esc(title)}</h3></div>${overview ? '' : `<button type="button" class="text-btn ms-finance-chart-back" data-ms-finance-drill="overview">← ${esc(t('ms_finance_back_overview'))}</button>`}</header>${content}<div class="ms-finance-chart-footer"><p>${esc(t(overview ? 'ms_finance_drill_hint' : view === 'other' ? 'ms_finance_allocation_hint' : 'ms_finance_detail_hint'))}</p></div></section>`;
   }
   distributionChart(report) {
     const palette = ['#8d70d0','#36a994','#e9a25b','#659ad1','#cd76a0','#99a966'];
@@ -292,11 +307,13 @@ class MindSpaceFinance {
     const filters = {...state,project:projects ? state.project : ''};
     const invalidRange = state.from && state.to && state.to < state.from;
     const report = invalidRange ? null : MindSpaceFinance.report(this.sheet,{...filters,projectsOnly:projects});
+    const invalidAllocation = report && !projects && !report.errors.length && !MindSpaceFinance.allocations(report.total).valid;
     let body = invalidRange ? `<p role="alert" class="ms-finance-warning">${esc(t('error_date'))}</p>` : report.errors.length
-      ? `<p role="alert" class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))} ${esc(t('ms_finance_rows',{rows:report.errors.join(', ')}))}</p>` : this.charts(report);
+      ? `<p role="alert" class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))} ${esc(t('ms_finance_rows',{rows:report.errors.join(', ')}))}</p>` : invalidAllocation
+      ? `<p role="alert" class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))}</p>` : this.charts(report);
     body += `<section class="ms-finance-filter-panel" aria-label="${esc(t('ms_finance_filters'))}">${this.filters(projects)}</section>`;
     if (report?.missingDates.length) body += `<p class="ms-finance-warning">${esc(t('ms_finance_missing_dates',{rows:report.missingDates.join(', ')}))}</p>`;
-    if (report && !report.errors.length) body += this.totals(report.total);
+    if (report && !report.errors.length && !invalidAllocation) body += projects ? this.totals(report.total) : this.summaryTotals(report.total);
     if (projects) {
       body += `<div class="ms-finance-project-header"><p>${esc(t('ms_finance_projects_hint'))}</p>${this.space.can('edit') ? `<button type="button" class="btn primary" data-action="ms-finance-project-new">${icon('plus')}${esc(t('ms_finance_create_projects'))}</button>` : ''}</div>`;
       if (!invalidRange) body += `<div class="ms-finance-projects">${this.sheet.finance.projects.filter(project => !state.project || project.name === state.project).map(project => {
@@ -304,7 +321,7 @@ class MindSpaceFinance {
         return `<article class="ms-finance-card"><h3>${esc(project.name)}</h3><p>${esc(project.description)}</p><small>${esc(project.start || '—')} → ${esc(project.end || '—')}</small>${report.errors.length ? `<p class="ms-finance-warning">${esc(t('ms_ledger_amount_error'))}</p>` : this.totals(report.total)}${this.space.can('edit') ? `<button type="button" class="text-btn" data-action="ms-finance-project-edit" data-project="${esc(project.name)}">${esc(t('ms_finance_edit_project'))}</button>` : ''}</article>`;
       }).join('')}</div>`;
     }
-    if (!report || report.errors.length) return body;
+    if (!report || report.errors.length || invalidAllocation) return body;
     body += this.details(report);
     if (projects) body += `<section class="ms-finance-card"><h3>${esc(t('ms_finance_movements'))}</h3><div class="ms-finance-table"><table><thead><tr>${['date','description','ms_finance_project','ms_finance_movement_type','ms_ledger_income','ms_ledger_expense'].map(key => `<th>${esc(t(key))}</th>`).join('')}</tr></thead><tbody>${report.rows.map(row => `<tr><td>${esc(row.date)}</td><td>${esc(row.description)}</td><td>${esc(row.project)}</td><td>${esc(row.type || t('ms_finance_unassigned'))}</td><td>${esc(this.money(row.income))}</td><td>${esc(this.money(row.expense))}</td></tr>`).join('')}</tbody></table></div></section>`;
     return body;

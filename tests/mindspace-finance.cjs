@@ -100,10 +100,12 @@ test('changing a transaction direction flags an incompatible type without changi
  s.cells.D2='100';assert.equal(finance.typeError('H2'),'ms_finance_separate_movements');
 });
 
-test('summary compares only recorded income and expenses and drills into the matching types',()=>{
+test('summary compares A, B and C and drills into types or the three automatic allocations',()=>{
  const s=sheet(),before=JSON.stringify(s),finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>false}});
  const report=Finance.report(s),overview=finance.summaryGroups(report,'overview');
- assert.deepEqual(plain(overview.map(group=>[group.id,group.amount])),[['income',35001],['expense',132]]);
+ assert.deepEqual(plain(overview.map(group=>[group.id,group.amount])),[['income',35001],['other',10500],['expense',132]]);
+ const allocations=finance.summaryGroups(report,'other');
+ assert.deepEqual(plain(allocations.map(group=>group.amount)),[3500,3500,3500]);
  for(const view of ['income','expense']) {
   const groups=finance.summaryGroups(report,view);
   assert.equal(groups.reduce((sum,group)=>sum+group.amount,0),report.total[view]);
@@ -116,6 +118,22 @@ test('summary compares only recorded income and expenses and drills into the mat
  finance.state().chart='overview';
  const empty=finance.summaryDistribution(Finance.report(s,{from:'2030-01-01'}));
  assert.match(empty,/data-ms-finance-drill="income"/);assert.match(empty,/data-ms-finance-drill="expense"/);
- assert.doesNotMatch(empty,/<path|NaN|Infinity|data-ms-finance-drill="other"/);
+ assert.match(empty,/data-ms-finance-drill="other"/);
+ assert.doesNotMatch(empty,/<path|NaN|Infinity/);
  assert.equal(JSON.stringify(s),before);
+});
+
+test('automatic allocations use filtered income, round each share to cents and preserve the recorded balance',()=>{
+ const total={income:100000,expense:47000,balance:53000},before=JSON.stringify(total);
+ assert.deepEqual(plain(Finance.allocations(total)),{tenth:10000,other:30000,general:23000,valid:true});
+ assert.equal(JSON.stringify(total),before);
+ for(const [income,expense,tenth,other,general] of [[5,0,1,3,2],[-5,0,-1,-3,-2],[-1,0,0,0,-1],[0,5000,0,0,-5000],[35001,132,3500,10500,24369]]) {
+  assert.deepEqual(plain(Finance.allocations({income,expense})),{tenth,other,general,valid:true});
+ }
+ const filtered=Finance.report(sheet(),{from:'2026-01-01',to:'2026-04-01'});
+ assert.deepEqual(plain(Finance.allocations(filtered.total)),{tenth:0,other:0,general:-32,valid:true});
+ const finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:sheet(),can:()=>false}});
+ finance.state().tab='summary';assert.match(finance.dashboard(),/data-ms-finance-total="general"/);
+ finance.state().chart='other';assert.match(finance.summaryDistribution(filtered),/ms_finance_allocation_saving/);
+ finance.state().tab='projects';assert.doesNotMatch(finance.dashboard(),/data-ms-finance-total="other"|data-ms-finance-total="general"/);
 });
