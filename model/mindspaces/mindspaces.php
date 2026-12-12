@@ -392,7 +392,7 @@ final class MindSpacesModel extends BaseModel
         $cells = (array) $sheet['cells'];
         foreach ($headers as $i => $header) $cells[chr(65 + $i) . '1'] = $header;
         if (isset($sheet['finance'])) {
-            $cells[$sheet['finance']['type_column'].'1'] = $spanish ? 'Tipo de gasto' : 'Expense type';
+            $cells[$sheet['finance']['type_column'].'1'] = $spanish ? 'Tipo de movimiento' : 'Transaction type';
             $cells[$sheet['finance']['project_column'].'1'] = $spanish ? 'Proyecto' : 'Project';
         }
         // Keep calculated columns intact, including rows added by older clients.

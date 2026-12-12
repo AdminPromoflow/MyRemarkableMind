@@ -121,9 +121,9 @@ test('failed saves and navigation during preparation prevent exporting the wrong
 });
 
 test('ledger PDF places receipt after type and project without changing formula results or cell references',()=>{
-  const {PDF}=setup(),item={name:'Libro',kind:'spreadsheet',content:{template:'ledger',invoice_column:'G',rows:2,columns:9,cells:{A1:'Fecha',B1:'Descripción',C1:'Categoría',D1:'Entrada',E1:'Salida',F1:'Saldo',G1:'Comprobante',H1:'Tipo de gasto',I1:'Proyecto',D2:'100',E2:'25',H2:'Fijo',I2:'Casa'}}};
+  const {PDF}=setup(),item={name:'Libro',kind:'spreadsheet',content:{template:'ledger',invoice_column:'G',rows:2,columns:9,cells:{A1:'Fecha',B1:'Descripción',C1:'Categoría',D1:'Entrada',E1:'Salida',F1:'Saldo',G1:'Comprobante',H1:'Tipo de movimiento',I1:'Proyecto',D2:'100',E2:'25',H2:'Fijo',I2:'Casa'}}};
   const pdf=new PDF(item,'Mi espacio'),text=capture(pdf);pdf.sheet();
-  assert.ok(text.indexOf('Tipo de gasto')<text.indexOf('Proyecto'));assert.ok(text.indexOf('Proyecto')<text.indexOf('Comprobante'));
+  assert.ok(text.indexOf('Tipo de movimiento')<text.indexOf('Proyecto'));assert.ok(text.indexOf('Proyecto')<text.indexOf('Comprobante'));
   assert.ok(text.includes('75.00'));assert.ok(text.includes('H'));assert.ok(text.includes('G'));
   assert.equal(item.content.cells.H2,'Fijo');assert.equal(item.content.invoice_column,'G');
 });

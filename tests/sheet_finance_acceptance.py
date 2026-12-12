@@ -7,10 +7,12 @@ def run(owner, stranger, guest, check):
     sheet = owner.request('createMindSpaceItem', dict(kind='spreadsheet', template='ledger', language='es', name='Finance workbook', client_key=str(uuid.uuid4())))
     data = copy.deepcopy(sheet['content'])
     assert data['columns'] == 9 and data['cells']['G1'] == 'Comprobante'
-    assert data['cells']['H1'] == 'Tipo de gasto' and data['cells']['I1'] == 'Proyecto'
-    assert data['finance']['expense_types'] == ['Gastos fijos', 'Gastos variables necesarios', 'Gastos discrecionales', 'Deudas', 'Ahorros', 'Inversiones', 'Donaciones']
+    assert data['cells']['H1'] == 'Tipo de movimiento' and data['cells']['I1'] == 'Proyecto'
+    assert data['finance']['income_types'] == ['Fijo', 'Variable']
+    assert data['finance']['expense_types'] == ['Indispensable', 'Necesario', 'Innecesario']
     data['finance']['categories'] = ['Hogar', 'Trabajo']
     data['finance']['expense_types'].append('Mascotas')
+    data['finance']['income_types'].append('Regalías')
     data['finance']['projects'] = [dict(name='Estudio', description='Proyecto de prueba', start='2026-01-01', end='2026-12-31')]
     data['cells'].update(A2='2026-01-01', B2='Materiales', C2='Trabajo', D2='100', E2='12.50', H2='Mascotas', I2='Estudio', H1='Wrong', I1='Wrong')
     payload = dict(id=sheet['id'], version=sheet['version'], content=data)
@@ -19,10 +21,10 @@ def run(owner, stranger, guest, check):
     owner.request('saveMindSpaceItem', payload, 419, csrf=False)
     sheet = owner.request('saveMindSpaceItem', payload)
     owner.request('saveMindSpaceItem', payload, 409)
-    assert sheet['content']['cells']['H1'] == 'Tipo de gasto' and sheet['content']['cells']['I1'] == 'Proyecto'
+    assert sheet['content']['cells']['H1'] == 'Tipo de movimiento' and sheet['content']['cells']['I1'] == 'Proyecto'
     assert next(item for item in owner.data()['mindspace']['items'] if item['id'] == sheet['id']) == sheet
     check(True, 'Finance lists, project dates and movement classifications persist with version, CSRF and owner protection')
-    for bad in [None, dict(data['finance'], type_column='D'), dict(data['finance'], categories=['A', 'a']), dict(data['finance'], projects=[dict(name='Invalid', start='2026-12-01', end='2026-01-01')])]:
+    for bad in [None, dict(data['finance'], type_column='D'), dict(data['finance'], categories=['A', 'a']), dict(data['finance'], income_types=None), dict(data['finance'], income_types=['Fijo', 'fijo']), dict(data['finance'], projects=[dict(name='Invalid', start='2026-12-01', end='2026-01-01')])]:
         owner.request('saveMindSpaceItem', dict(id=sheet['id'], version=sheet['version'], content=dict(sheet['content'], finance=bad)), 422)
     # Older clients omit the new lists and columns. Existing classifications must survive.
     legacy = dict(rows=31, columns=7, cells={key: value for key, value in sheet['content']['cells'].items() if key[0] not in 'HI'})

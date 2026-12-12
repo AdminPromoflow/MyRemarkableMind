@@ -724,6 +724,10 @@ class MindSpaceEditors {
   sheetCellError(key, evaluator) {
     if (this.space.draft.template !== 'ledger') return '';
     const [row, col] = MindSpaceSheet.address(key), raw = this.space.draft.cells[key] || '';
+    if (row && this.finance) {
+      const error = this.finance.typeError(key,evaluator);
+      if (error) return error;
+    }
     if (!row || !raw.trim()) return '';
     if (col === 0 && !MindSpaceSheet.month(raw)) return t('ms_ledger_date_error');
     if ([3,4].includes(col)) {

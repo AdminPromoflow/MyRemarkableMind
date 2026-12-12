@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const context = vm.createContext({Intl,Date,S:{language:'es'},t:(key,args)=>key+(args?.rows || ''),esc:value=>String(value).replaceAll('<','&lt;').replaceAll('"','&quot;'),icon:()=>''});
 const Sheet = vm.runInContext(fs.readFileSync('view/mindspace/sheet.js','utf8')+'\nMindSpaceSheet;',context);
 const Finance = vm.runInContext(fs.readFileSync('view/mindspace/finance.js','utf8')+'\nMindSpaceFinance;',context);
-function sheet() { return {template:'ledger',invoice_column:'G',rows:12,columns:9,finance:{type_column:'H',project_column:'I',categories:['Vivienda'],expense_types:['Gastos fijos','Ahorros','Inversiones'],projects:[{name:'Estudio',start:'2026-01-01',end:null,description:'Obras'}]},cells:{A2:'2025-12-29',D2:'100.005',H2:'Ahorros',A3:'01/01/2026',E3:'0.105',H3:'Gastos fijos',I3:'Estudio',A4:'2026-04-01',E4:'=E3*2',H4:'Personalizado',I4:'Estudio',A5:'2026-04-30',E5:'-1',A6:'2026-05-01',D6:'250',C6:'Nueva',A7:'2026-04-02',E7:'2',H7:'Inversiones'}}; }
+function sheet() { return {template:'ledger',invoice_column:'G',rows:12,columns:9,finance:{type_column:'H',project_column:'I',categories:['Vivienda'],income_types:['Fijo','Variable'],expense_types:['Indispensable','Necesario','Innecesario'],projects:[{name:'Estudio',start:'2026-01-01',end:null,description:'Obras'}]},cells:{A2:'2025-12-29',D2:'100.005',H2:'Ahorros',A3:'01/01/2026',E3:'0.105',H3:'Gastos fijos',I3:'Estudio',A4:'2026-04-01',E4:'=E3*2',H4:'Personalizado',I4:'Estudio',A5:'2026-04-30',E5:'-1',A6:'2026-05-01',D6:'250',C6:'Nueva',A7:'2026-04-02',E7:'2',H7:'Inversiones'}}; }
 const plain = value => JSON.parse(JSON.stringify(value));
 test('periods group Monday weeks across years, calendar quarters, leap dates and years',()=>{
  assert.equal(Finance.period(Sheet.date('2026-01-01'),'week'),'2025-12-29');
@@ -34,9 +34,9 @@ test('inclusive date filters compare ISO dates and aggregate multiple months or 
  assert.equal(Finance.report(sheet(),{from:'2030-01-01'}).total.count,0);
 });
 test('project filtering preserves cross-project formula dependencies and excludes unassigned personal transactions',()=>{
- const s=sheet();s.cells.E4='=D2/2';s.cells.I3=' estudio ';s.cells.H3=' gastos fijos ';
+ const s=sheet();s.cells.E4='=D2/2';s.cells.I3=' estudio ';s.cells.H3=' necesario ';
  const all=Finance.report(s,{projectsOnly:true}), selected=Finance.report(s,{project:'Estudio'});
- assert.equal(all.total.count,2);assert.equal(all.total.expense,5011);assert.equal(all.types.get('Gastos fijos').expense,11);
+ assert.equal(all.total.count,2);assert.equal(all.total.expense,5011);assert.equal(all.types.get('Necesario').expense,11);
  assert.deepEqual(plain(all.total),plain(selected.total));
  assert.equal(Finance.report(s,{project:'Unknown'}).total.count,0);
 });
@@ -50,7 +50,7 @@ test('invalid or missing dates are reported separately; invalid money and overfl
 test('choices include pasted values, are case-insensitive, safe for object-like names, and headers stay protected',()=>{
  const s=sheet();s.cells.C8='vivienda';s.cells.C9='__proto__';
  assert.deepEqual([...Finance.choices(s,'categories')],['Vivienda','Nueva','__proto__']);
- assert.equal(Finance.field(s,'H12'),'expense_types');assert.equal(Finance.field(s,'I2'),'projects');assert.equal(Finance.field(s,'H1'),null);
+ assert.equal(Finance.field(s,'H12'),'movement_types');assert.equal(Finance.field(s,'I2'),'projects');assert.equal(Finance.field(s,'H1'),null);
  for (const cell of ['H1','I1','G2','F2']) assert.equal(Sheet.locked(s,cell),true);
  for (const cell of ['C2','H2','I2']) assert.equal(Sheet.locked(s,cell),false);
 });
@@ -73,4 +73,49 @@ test('distribution keeps refunds signed and handles empty or positive expenses w
  const positive=finance.distributionChart(Finance.report(s,{projectsOnly:true}));
  assert.match(positive,/ms-finance-donut/);assert.doesNotMatch(positive,/ms-finance-signed-bars|NaN|Infinity/);
  assert.match(positive,/34,4\s*%/);assert.match(positive,/65,6\s*%/);
+});
+
+test('movement direction follows amounts and formulas, including zero, refunds, empty and mixed rows',()=>{
+ const s=sheet();
+ assert.equal(Finance.movementKind(s,'H2'),'income');
+ assert.equal(Finance.movementKind(s,'H4'),'expense');
+ assert.equal(Finance.movementKind(s,'H5'),'expense');
+ assert.equal(Finance.movementKind(s,'H12'),'');
+ s.cells.D3='0';assert.equal(Finance.movementKind(s,'H3'),'expense');
+ s.cells.D3='=D2*2';assert.equal(Finance.movementKind(s,'H3'),'mixed');
+ s.cells.E3='0';assert.equal(Finance.movementKind(s,'H3'),'income');
+ s.cells.D3='bad';assert.equal(Finance.movementKind(s,'H3'),'income');
+ assert.deepEqual([...Finance.choices(s,'income_types')],['Fijo','Variable']);
+ assert.deepEqual([...Finance.choices(s,'expense_types')],['Indispensable','Necesario','Innecesario']);
+ assert.ok(Finance.choices(s,'movement_types').includes('Gastos fijos'),'Historical labels remain available for reports');
+});
+test('changing a transaction direction flags an incompatible type without changing data',()=>{
+ const s=sheet(),finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>true}});
+ s.cells.H2='Necesario';const before=JSON.stringify(s);
+ assert.equal(finance.typeError('H2'), 'ms_finance_type_mismatch');
+ assert.equal(JSON.stringify(s),before);
+ s.cells.H2='Fijo';assert.equal(finance.typeError('H2'),'');
+ s.cells.D2='';s.cells.E2='100';assert.equal(finance.typeError('H2'),'ms_finance_type_mismatch');
+ s.cells.H2='Necesario';assert.equal(finance.typeError('H2'),'');
+ s.cells.D2='100';assert.equal(finance.typeError('H2'),'ms_finance_separate_movements');
+});
+
+test('summary compares only recorded income and expenses and drills into the matching types',()=>{
+ const s=sheet(),before=JSON.stringify(s),finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>false}});
+ const report=Finance.report(s),overview=finance.summaryGroups(report,'overview');
+ assert.deepEqual(plain(overview.map(group=>[group.id,group.amount])),[['income',35001],['expense',132]]);
+ for(const view of ['income','expense']) {
+  const groups=finance.summaryGroups(report,view);
+  assert.equal(groups.reduce((sum,group)=>sum+group.amount,0),report.total[view]);
+  assert.ok(groups.some(group=>group.name===(view==='income' ? 'Fijo' : 'Indispensable')));
+ }
+ finance.state().chart='expense';
+ const signed=finance.summaryDistribution(report);
+ assert.match(signed,/ms-finance-signed-bars/);assert.match(signed,/data-ms-finance-drill="overview"/);
+ assert.doesNotMatch(signed,/NaN|Infinity/);
+ finance.state().chart='overview';
+ const empty=finance.summaryDistribution(Finance.report(s,{from:'2030-01-01'}));
+ assert.match(empty,/data-ms-finance-drill="income"/);assert.match(empty,/data-ms-finance-drill="expense"/);
+ assert.doesNotMatch(empty,/<path|NaN|Infinity|data-ms-finance-drill="other"/);
+ assert.equal(JSON.stringify(s),before);
 });
