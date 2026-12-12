@@ -483,15 +483,23 @@ class DiagramLinks {
     const home = this.home, generation = home.generation;
     this.busy = true;
     try {
-      let data;
+      let mindspace, habits;
       do {
         if (!await home.finishBeforeSwitch() || generation !== home.generation) return;
-        data = await home.makeRequest('data');
+        // Document navigation only needs the authorized document catalog. Do not
+        // make opening a sheet depend on refreshing the entire dashboard.
+        if (link.target?.type === 'habit') {
+          const data = await home.makeRequest('data');
+          mindspace = data.mindspace; habits = data.habits || [];
+        } else {
+          mindspace = await home.makeRequest('mindspace');
+        }
         if (generation !== home.generation) return;
       } while (home.saving || home.hasChanges());
-      const item = data.mindspace?.items.find(entry => entry.id === link.item_id);
-      if (!MindSpaceLinkTargets.valid(item, link.target, data.habits || [])) throw new Error(t('error_diagram_link_missing'));
-      S.data.mindspace = data.mindspace; S.data.diagrams = data.diagrams; S.data.habits = data.habits;
+      const item = mindspace?.items.find(entry => entry.id === link.item_id);
+      if (!MindSpaceLinkTargets.valid(item, link.target, habits)) throw new Error(t('error_diagram_link_missing'));
+      S.data.mindspace = mindspace;
+      if (habits) S.data.habits = habits;
       await home.mindspace.go(item, item.mindspace_id, link.target);
     } catch (error) {
       if (generation === home.generation) home.showStatus(error.message, true);

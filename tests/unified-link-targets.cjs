@@ -6,9 +6,61 @@ function setup(url='http://localhost/?item=4&life_event=9') {
   const context=vm.createContext({URL,location:{href:url},S:{data:{habits:[]}},t:key=>key,
     esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),
     PageController:class{},document:{addEventListener(){}},pageControllers:{},toast:()=>{}});
-  for(const path of ['view/mindspace/link-targets.js','view/home/diagram-links.js','view/life/life.js','view/mindspace/files.js'])vm.runInContext(fs.readFileSync(path,'utf8'),context);
+  for(const path of ['view/mindspace/sheet.js','view/mindspace/link-targets.js','view/home/diagram-links.js','view/life/life.js','view/mindspace/files.js'])vm.runInContext(fs.readFileSync(path,'utf8'),context);
   return {context,Targets:vm.runInContext('MindSpaceLinkTargets',context),Links:vm.runInContext('DiagramLinks',context),Life:vm.runInContext('LifePage',context),Files:vm.runInContext('MindSpaceFiles',context)};
 }
+function navigationFixture(item) {
+  const {context,Links}=setup();
+  const catalog={items:[item]}, requests=[], arrivals=[], errors=[];
+  const home={generation:1, saving:false, hasChanges:()=>false, finishBeforeSwitch:async()=>true,
+    makeRequest:async action=>{requests.push(action);if(action!=='mindspace')throw new Error('Dashboard unavailable');return catalog;},
+    mindspace:{go:async(...args)=>arrivals.push(args)},showStatus:message=>errors.push(message)};
+  const links=Object.assign(Object.create(Links.prototype),{home,busy:false});
+  return {context,links,home,catalog,requests,arrivals,errors};
+}
+test('whole-sheet and cell links open with a fresh document catalog when the dashboard is unavailable',async()=>{
+  const item={id:4,mindspace_id:7,kind:'spreadsheet',content:{rows:20,columns:9,cells:{B3:'123'}}};
+  for(const target of [null,{type:'cell',id:'B3'}]) {
+    const {context,links,requests,arrivals,errors,catalog}=navigationFixture(item);
+    await links.follow({item_id:4,target});
+    assert.deepEqual(requests,['mindspace']);
+    assert.deepEqual(arrivals,[[item,7,target]]);
+    assert.deepEqual(errors,[]);
+    assert.equal(context.S.data.mindspace,catalog);
+    assert.equal(links.busy,false);
+  }
+});
+test('document links revalidate removed documents and cells against the fresh catalog',async()=>{
+  for(const target of [null,{type:'cell',id:'B21'}]) {
+    const fixture=navigationFixture({id:4,kind:'spreadsheet',content:{rows:20,columns:9}});
+    if(target===null)fixture.catalog.items=[];
+    await fixture.links.follow({item_id:4,target});
+    assert.deepEqual(fixture.arrivals,[]);
+    assert.deepEqual(fixture.errors,['error_diagram_link_missing']);
+    assert.equal(fixture.links.busy,false);
+  }
+});
+test('document navigation waits for saves and ignores a response from an abandoned editor',async()=>{
+  const fixture=navigationFixture({id:4,kind:'notes'});
+  fixture.home.finishBeforeSwitch=async()=>false;
+  await fixture.links.follow({item_id:4,target:null});
+  assert.deepEqual(fixture.requests,[]);
+  fixture.home.finishBeforeSwitch=async()=>true;
+  fixture.home.makeRequest=async()=>{fixture.home.generation++;return fixture.catalog;};
+  await fixture.links.follow({item_id:4,target:null});
+  assert.deepEqual(fixture.arrivals,[]);
+  assert.equal(fixture.context.S.data.mindspace,undefined);
+});
+test('habit targets still refresh the habit catalog before validating a specific habit',async()=>{
+  for(const habits of [[{id:9,permission:'owner',name:'Read'}],[]]) {
+    const fixture=navigationFixture({id:4,mindspace_id:7,kind:'habits',content:{habit_ids:[9]}});
+    fixture.home.makeRequest=async action=>{fixture.requests.push(action);return {mindspace:fixture.catalog,habits};};
+    await fixture.links.follow({item_id:4,target:{type:'habit',id:'9'}});
+    assert.deepEqual(fixture.requests,['data']);
+    assert.equal(fixture.arrivals.length,habits.length);
+    assert.equal(fixture.errors.length,habits.length ? 0 : 1);
+  }
+});
 test('all document kinds remain valid whole destinations; internal events and files belong to their document',()=>{
   const {Targets}=setup();
   for(const kind of ['folder','notes','spreadsheet','kanban','habits','life','files','goal'])assert.equal(Targets.valid({kind},null),true);
