@@ -33,6 +33,36 @@ def run(owner, other, guest, check):
         assert saved['nodes'][0]['link'] == current()['nodes'][0]['link'] == link(item)
     check(True, 'Diagram links to every non-diagram item type persist and reload')
 
+    nested_folder = owner.request('createMindSpaceItem', dict(kind='folder', name='Nested link destination',
+        parent_id=targets['folder']['id'], mindspace_id=targets['folder']['mindspace_id'], client_key=str(uuid.uuid4())), module='mindspaces')
+    assert save(link(nested_folder))['nodes'][0]['link'] == current()['nodes'][0]['link'] == link(nested_folder)
+    owner.request('saveMindSpaceItem', dict(id=nested_folder['id'], version=nested_folder['version'], name='Renamed destination'), module='mindspaces')
+    assert current()['nodes'][0]['link'] == link(nested_folder)
+    destination = owner.request('createMindSpace', dict(name='Empty linked space', client_key=str(uuid.uuid4())), module='mindspaces')
+    space_link = dict(space_id=destination['id'])
+    assert save(space_link)['nodes'][0]['link'] == current()['nodes'][0]['link'] == space_link
+    owner.request('renameMindSpace', dict(id=destination['id'], name='Renamed linked space'), module='mindspaces')
+    assert current()['nodes'][0]['link'] == space_link
+    fresh = current()
+    legacy = copy.deepcopy(fresh['nodes']); legacy[0].pop('link')
+    retained = owner.request('saveDiagram', dict(id=fresh['id'], version=fresh['version'], name=fresh['name'], nodes=legacy), module='diagrams')
+    assert retained['nodes'][0]['link'] == space_link
+    check(True, 'Nested folders and empty main spaces persist as destinations across renames, reloads and older-client saves')
+
+    private_space = other.request('createMindSpace', dict(name='Private space', client_key=str(uuid.uuid4())), module='mindspaces')
+    before = current()
+    for invalid in [dict(space_id=private_space['id']), dict(space_id=987654321), dict(space_id=True), dict(space_id=0),
+                    dict(space_id=str(destination['id'])), dict(space_id=None), dict(space_id=destination['id'], target=None),
+                    dict(space_id=destination['id'], item_id=nested_folder['id']), dict(space_id=destination['id'], diagram_id=source['diagram_id'])]:
+        save(invalid,422)
+        assert current() == before
+    check(True, 'Foreign, missing, malformed and mixed space destinations are rejected without changing the diagram')
+    owner.request('deleteMindSpace', dict(id=destination['id']), module='mindspaces')
+    assert save(space_link)['nodes'][0]['link'] == space_link
+    save(None)
+    save(space_link,422)
+    check(True, 'Deleting a linked space preserves existing source edits but prevents new links to the missing destination')
+
     sheet = targets['spreadsheet'] = content(targets['spreadsheet'], dict(rows=200, columns=52,
         cells={'A1': '2', 'B3': '=A1*3'}))
     for address in ['A1', 'B3', 'AA100', 'AZ200']:

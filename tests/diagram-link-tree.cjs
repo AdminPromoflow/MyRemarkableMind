@@ -55,7 +55,20 @@ test('folder disclosures and destination selection remain separate and names are
   assert.equal((html.match(/<details data-link-branch>/g)||[]).length,2);
   assert.match(html,/data-link-document="item:10" aria-pressed="false"/);
   assert.match(html,/data-link-document="item:11" aria-pressed="true"/);
-  assert.ok(!html.includes('data-link-document="space:1"'));
+  assert.match(html,/data-link-document="space:1" aria-pressed="false"/);
   assert.match(html,/&lt;Space&gt;/);assert.match(html,/&lt;Folder&gt;/);assert.match(html,/&lt;Note&gt;/);
   assert.ok(!html.includes('<Note>'));assert.match(html,/&quot;/);
+});
+
+test('empty main spaces are selectable once, while partial shares only expose permitted folders',()=>{
+  const spaces=[{id:1,name:'Empty',kind:'space',key:'space:1'},{id:2,name:'Shared parent',linkable:false}];
+  const items=[{id:10,kind:'folder',name:'Shared folder',mindspace_id:2,parent_id:null}];
+  const tree=Links.destinationTree([spaces[0],...documents(items)],items,spaces);
+  assert.equal(flatten(tree).filter(node=>node.key==='space:1').length,1);
+  const picker=Object.create(Links.prototype);picker.home={mindspace:{kindIcon:()=>''}};
+  const html=picker.destinationTreeHtml(tree,'space:1',item=>item.name);
+  assert.match(html,/data-link-document="space:1" aria-pressed="true"/);
+  assert.doesNotMatch(html,/data-link-document="space:2"/);
+  assert.match(html,/data-link-document="item:10"/);
+  assert.equal(Links.destinationTree([],[],[{id:2,name:'Private',linkable:false}]).length,0);
 });

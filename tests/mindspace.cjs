@@ -590,6 +590,22 @@ function multiple(url='http://localhost/?space=200&folder=0') {
     {id:6,kind:'notes',name:'Work note',mindspace_id:200,parent_id:5,version:1,content:{text:'work'}});
   fixture.space.resolve(); return fixture;
 }
+test('folder and main-space destinations show return links only for their own diagram sources',()=>{
+  for(const [url,source] of [['?space=200&folder=0','root'],['?space=200&folder=5','folder']]) {
+    const {space,state}=multiple(`http://localhost/${url}`);
+    state.data.diagrams=[{id:10,name:'Source map',nodes:[
+      {id:'root',text:'Work space',link:{space_id:200}},
+      {id:'folder',text:'Work folder',link:{item_id:5,target:null}},
+      {id:'other',text:'Other space',link:{space_id:100}},
+      {id:'plain',text:'No link'}]}];
+    assert.equal(space.linkSources().length,1);
+    assert.equal(space.linkSources()[0].node.id,source);
+    assert.match(space.linkedFrom(),new RegExp(`data-diagram="10" data-node="${source}"`));
+  }
+  const legacy=setup('http://localhost/?folder=0');
+  legacy.state.data.diagrams=[{nodes:[{id:'plain'}]}];
+  assert.equal(legacy.space.linkedFrom(),'');
+});
 test('MindSpace selection scopes tabs and folders, while document deep links identify their own space',()=>{
   const {space}=multiple();
   assert.equal(space.spaceName(),'Work'); assert.equal(space.active,null);

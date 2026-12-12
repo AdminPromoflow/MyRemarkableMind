@@ -408,11 +408,13 @@ class MindSpace extends PageController {
   }
 
   linkSources() {
-    if (!this.active || this.isDiagram()) return [];
-    return (S.data.diagrams || []).flatMap(diagram => (diagram.nodes || []).filter(node => node.link?.item_id === this.active.id).map(node => ({diagram, node})));
+    if (this.isDiagram()) return [];
+    return (S.data.diagrams || []).flatMap(diagram => (diagram.nodes || []).filter(node => this.active
+      ? node.link?.item_id === this.active.id
+      : node.link?.space_id && node.link.space_id === this.spaceId()).map(node => ({diagram, node})));
   }
   linkedFrom() {
-    const sources = this.linkSources().filter(({node}) => node.link.target === null);
+    const sources = this.linkSources().filter(({node}) => node.link.space_id || node.link.target === null);
     if (!sources.length) return '';
     return `<nav class="ms-linked-from" aria-label="${esc(t('ms_link_sources'))}"><span>${esc(t('ms_link_sources'))}</span>${sources.map(({diagram, node}) => `<button type="button" data-action="ms-link-return" data-diagram="${diagram.id}" data-node="${esc(node.id)}">← ${esc(diagram.name)} · ${esc(node.text || t('diagram_link_untitled'))}</button>`).join('')}</nav>`;
   }

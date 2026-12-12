@@ -44,7 +44,7 @@ class MindSpaceLinkTargets {
     return this.choices(item, habits, target.type).some(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id));
   }
   static label(item, target) {
-    if (!target) return t('ms_link_whole');
+    if (!target) return t(item?.kind === 'space' ? 'ms_link_whole_space' : item?.kind === 'folder' ? 'ms_link_whole_folder' : 'ms_link_whole');
     if (!this.valid(item, target)) return t('diagram_link_unavailable');
     if (target.type === 'cell') return `${t('ms_link_cell')} ${target.id}`;
     return this.choices(item, undefined, target.type).find(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id))?.label || t('diagram_link_unavailable');
@@ -70,7 +70,9 @@ class MindSpaceLinkTargets {
       return choices.length ? `<div class="ms-link-choices">${choices.map(choice => `<button type="button" data-link-target="${esc(choice.id)}" aria-pressed="false">${esc(choice.label)}</button>`).join('')}</div>` : `<p class="muted">${esc(t('ms_link_empty'))}</p>`;
     }
     if (item.kind === 'notes') return `<div class="ms-link-note">${esc(item.content.text || t('ms_note_placeholder'))}</div>`;
-    const children = (S.data?.mindspace?.items || []).filter(child => child.parent_id === item.id);
+    const children = (S.data?.mindspace?.items || []).filter(child => item.kind === 'space'
+      ? child.mindspace_id === item.id && child.parent_id === null
+      : child.parent_id === item.id && child.mindspace_id === item.mindspace_id);
     return `<div class="ms-link-children">${children.length ? children.map(child => `<p>${esc(child.name)}</p>`).join('') : `<p class="muted">${esc(t('ms_folder_empty'))}</p>`}</div>`;
   }
   static arrive(space) {

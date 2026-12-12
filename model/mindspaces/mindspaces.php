@@ -178,6 +178,10 @@ final class MindSpacesModel extends BaseModel
     public function validateLink(array $link): void
     {
         if (!$this->available()) fail('error_diagram_link_missing');
+        if (isset($link['space_id'])) {
+            if (!$this->db->one('SELECT id FROM mindspaces WHERE id=? AND owner_user_id=?', [$link['space_id'], $this->uid()])) fail('error_diagram_link_missing');
+            return;
+        }
         $item = $this->db->one('SELECT i.kind,i.content_json FROM mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id WHERE i.id=? AND m.owner_user_id=?', [$link['item_id'], $this->uid()]);
         if (!$item || $item['kind'] === 'diagram') fail('error_diagram_link_missing');
         $target = $link['target'];

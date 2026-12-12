@@ -55,7 +55,7 @@ final class MindSpaceShares extends BaseModel
         }
         $spaceId = $share['space_id'] ?: $root['mindspace_id'];
         $space = array_values(array_filter($catalog['spaces'], fn($space) => $space['id'] === $spaceId))[0];
-        return compact('owner', 'root', 'items', 'space');
+        return compact('owner', 'root', 'items', 'space') + ['whole_space' => (bool) $share['space_id']];
     }
     private function chain(array $share, array $seen = [], bool $lock = false): ?array
     {
@@ -306,8 +306,10 @@ final class MindSpaceShares extends BaseModel
             if (!is_array($node)) fail('error_validation');
             $link = $node['link'] ?? null;
             if (!$link || $link === ($old[$node['id'] ?? '']['link'] ?? null)) continue;
-            $valid = is_array($link) && (isset($link['item_id']) ? in_array($link['item_id'], array_column($scope['items'], 'id'), true)
-                : in_array($link['diagram_id'] ?? null, array_column($scope['items'], 'diagram_id'), true));
+            $valid = is_array($link) && (isset($link['space_id'])
+                ? $scope['whole_space'] && $link['space_id'] === $scope['space']['id']
+                : (isset($link['item_id']) ? in_array($link['item_id'], array_column($scope['items'], 'id'), true)
+                    : in_array($link['diagram_id'] ?? null, array_column($scope['items'], 'diagram_id'), true)));
             if (!$valid) fail('error_forbidden', 403);
         }
     }

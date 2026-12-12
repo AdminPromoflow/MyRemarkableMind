@@ -1,5 +1,13 @@
 # Instalar en Hostinger
 
+## Guardado de elementos del diagrama — 11 de diciembre de 2026
+
+Corregido en Hostinger el error `error_database` al añadir elementos al diagrama. El código publicado consultaba y guardaba `diagram_nodes.web_url`, pero la base `u348170507_habits` solo tenía las migraciones 001–037 y esa columna no existía.
+
+Se comprobaron los checksums de las 37 migraciones existentes contra los archivos del proyecto y se aplicó únicamente `038_diagram_web_links.sql`: añade `web_url VARCHAR(2048) NULL`. Se registró su SHA-256 `effa92e3e1c8fd5ff3e38fcc6011865d7dacb24dc1c6fbff81fbee66b2e71552` en `schema_migrations`. La consulta posterior confirmó las 38 versiones y sus checksums, además del tipo, longitud y nulabilidad de la columna. No quedan migraciones pendientes respecto al proyecto revisado.
+
+Los conteos antes y después de la migración permanecieron en **30 diagramas, 256 elementos, 17 hábitos, 44 tareas y 13 metas**. Después se pulsó **Try again** en el diagrama abierto de Safari para guardar el elemento que la usuaria ya había intentado crear. La interfaz confirmó **Diagram saved** y el elemento permaneció tras recargar. No se crearon ejemplos de prueba ni se publicaron otros archivos de aplicación.
+
 ## Check de tareas y creación en Pendings — 11 de diciembre de 2026
 
 Safari mostró errores HTTP 404 repetidos en `controller/dashboard/index.php?action=data`, la consulta que actualiza la pantalla después de completar una actividad o guardar un pendiente. En la misma sesión autenticada, esa ruta y `api.php?action=data` devolvieron HTTP 200 con JSON válido al consultarlas con `cache: 'no-store'`. Las peticiones AJAX usan ahora esa opción para evitar reutilizar datos antiguos o errores del alojamiento almacenados en caché.

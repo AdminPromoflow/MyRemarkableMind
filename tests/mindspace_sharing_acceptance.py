@@ -1,4 +1,5 @@
 """Shared workspaces exercise real sessions, independent rights and delegation."""
+import copy
 import uuid
 
 
@@ -87,6 +88,18 @@ def run(owner, recipient, outsider, guest, check):
  action(share,'createMindSpaceItem',{'kind':'notes','name':'Outside','mindspace_id':space['id'],'parent_id':None,'client_key':str(uuid.uuid4())},expected=403)
  check(True,'Edit creates and updates shared content with version conflicts, while move, delete, sharing and outside destinations remain forbidden')
 
+ linked_item=create('diagram','Linked folder map',folder['id'])
+ linked_diagram=next(row for row in preview(share)['workspace']['diagrams'] if row['id']==linked_item['diagram_id'])
+ def save_link(invitation, diagram, link, expected=200):
+  nodes=copy.deepcopy(diagram['nodes']); nodes[0]['link']=link
+  return action(invitation,'saveDiagram',{'id':diagram['id'],'version':diagram['version'],'name':diagram['name'],'nodes':nodes},expected=expected)
+ linked_diagram=save_link(share,linked_diagram,{'item_id':nested['id'],'target':None})
+ save_link(share,linked_diagram,{'space_id':space['id']},403)
+ save_link(share,linked_diagram,{'item_id':private['id'],'target':None},403)
+ actual=next(row for row in preview(share)['workspace']['diagrams'] if row['id']==linked_diagram['id'])
+ assert actual==linked_diagram
+ check(True,'A shared folder permits links to its subfolders and rejects its private parent space and siblings atomically')
+
  change(share,move=True)
  note=action(share,'moveMindSpaceItem',{'id':note['id'],'version':note['version'],'parent_id':folder['id']})
  assert note['parent_id']==folder['id']
@@ -134,9 +147,15 @@ def run(owner, recipient, outsider, guest, check):
  workspace=preview(whole)['workspace']
  assert next(row for row in workspace['mindspace']['items'] if row['id']==sheet['id'])['content']['cells']=={}
  assert len(next(row for row in workspace['mindspace']['items'] if row['id']==board['id'])['content']['columns'])==3
- assert workspace['diagrams'][0]['id']==diagram['diagram_id']
+ assert any(row['id']==diagram['diagram_id'] for row in workspace['diagrams'])
  saved_diagram=action(whole,'saveDiagram',{'id':diagram['diagram_id'],'version':diagram['diagram_version'],'name':'Shared map edited'})
  assert next(row for row in owner.data()['diagrams'] if row['id']==diagram['diagram_id'])['name']=='Shared map edited'
+ saved_diagram=save_link(whole,saved_diagram,{'space_id':space['id']})
+ actual=next(row for row in preview(whole)['workspace']['diagrams'] if row['id']==saved_diagram['id'])
+ assert actual['nodes'][0]['link']=={'space_id':space['id']}
+ outside_space=owner.request('createMindSpace',{'name':'Outside link destination','client_key':str(uuid.uuid4())})
+ save_link(whole,saved_diagram,{'space_id':outside_space['id']},403)
+ check(True,'A whole-space collaborator can link to the shared root but cannot link to another private space')
  action(whole,'saveDiagram',{'name':'Outside diagram','client_key':str(uuid.uuid4())},expected=404)
  assert workspace['habits'][0]['name']=='Read daily' and workspace['completions']==[]
  habit=workspace['habits'][0]

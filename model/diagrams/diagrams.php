@@ -219,7 +219,10 @@ final class DiagramsModel extends BaseModel
             if (array_key_exists('link', $item)) {
                 $link = $item['link'];
                 if ($link !== null) {
-                    if (is_array($link) && array_key_exists('item_id', $link)) {
+                    if (is_array($link) && array_key_exists('space_id', $link)) {
+                        if (count($link) !== 1 || !is_int($link['space_id']) || $link['space_id'] < 1) fail('error_validation');
+                        $link = ['space_id' => $link['space_id']];
+                    } elseif (is_array($link) && array_key_exists('item_id', $link)) {
                         if (array_key_exists('diagram_id', $link) || !is_int($link['item_id']) || $link['item_id'] < 1 || !array_key_exists('target', $link)) fail('error_validation');
                         $target = $link['target'];
                         if ($target !== null) {
@@ -319,7 +322,7 @@ final class DiagramsModel extends BaseModel
             // A removed destination must not prevent unrelated edits to an
             // existing source. New/changed links must point to owned targets.
             if ($node['link'] !== null && $node['link'] !== $previousLink) {
-                if (isset($node['link']['item_id'])) {
+                if (isset($node['link']['item_id']) || isset($node['link']['space_id'])) {
                     (new MindSpacesModel($this->db, $this->user))->validateLink($node['link']);
                 } else {
                     $targetId = $node['link']['diagram_id'];

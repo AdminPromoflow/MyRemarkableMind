@@ -71,6 +71,11 @@ class DiagramLinks {
   }
 
   targetDetails(link) {
+    if (link.space_id) {
+      const space = this.home.mindspace.spaces().find(entry => entry.id === link.space_id);
+      return {diagram:space?.name || t('diagram_link_unavailable'), topic:t('ms_link_whole_space'),
+        kindLabel:t('ms_kind_space'), partLabel:t('ms_link_destination')};
+    }
     if (link.item_id) {
       const item = this.home.mindspace.allItems().find(entry => entry.id === link.item_id);
       return {diagram:item?.name || t('diagram_link_unavailable'), topic:item ? MindSpaceLinkTargets.label(item, link.target) : t('diagram_link_unavailable'),
@@ -174,7 +179,7 @@ class DiagramLinks {
   static destinationTree(documents, items, spaces) {
     const roots = [], groups = new Map(spaces.map(space => [space.id, {...space, kind:'space', key:`space:${space.id}`, children:[]}]));
     const entries = new Map(items.map(item => [item.kind === 'diagram' ? `diagram:${item.diagram_id}` : `item:${item.id}`, item]));
-    const folders = new Map(), nodes = documents.map(document => {
+    const folders = new Map(), nodes = documents.filter(document => document.kind !== 'space').map(document => {
       const entry = entries.get(document.key), node = {...document, entry, children:[]};
       if (entry?.kind === 'folder') folders.set(entry.id, node);
       return node;
@@ -194,13 +199,13 @@ class DiagramLinks {
     }
     const sort = branch => branch.sort((a,b) => Number(['space','folder'].includes(b.kind)) - Number(['space','folder'].includes(a.kind)) || a.name.localeCompare(b.name))
       .map(node => ({...node, children:sort(node.children)}));
-    return sort([...groups.values()].filter(group => group.children.length).concat(roots));
+    return sort([...groups.values()].filter(group => group.children.length || group.linkable !== false).concat(roots));
   }
 
   destinationTreeHtml(branch, selected, label) {
     return `<ul>${branch.map(item => {
       const name = `${this.home.mindspace.kindIcon(item.kind === 'space' ? 'folder' : item.kind)}<span>${esc(item.name)}</span>`;
-      const choice = item.kind === 'space' ? `<span class="diagram-link-tree-space">${name}</span>`
+      const choice = item.kind === 'space' && item.linkable === false ? `<span class="diagram-link-tree-space">${name}</span>`
         : `<button type="button" class="diagram-link-tree-choice" data-link-document="${esc(item.documentKey || item.key)}"${item.part ? ` data-link-part="${esc(item.part.id)}" data-link-type="${item.part.type}"` : ''} aria-pressed="${item.key === selected}" title="${esc(item.part ? item.name : label(item))}">${name}<small>${esc(t(item.part ? item.part.type === 'topic' ? 'diagram_link_topic' : `ms_link_${item.part.type}` : `ms_kind_${item.kind}`))}</small></button>`;
       return `<li>${item.children.length ? `<details data-link-branch><summary><span class="diagram-link-tree-arrow" aria-hidden="true">›</span>${choice}</summary>${this.destinationTreeHtml(item.children,selected,label)}</details>` : `<div class="diagram-link-tree-leaf">${choice}</div>`}</li>`;
     }).join('')}</ul>`;
@@ -231,25 +236,26 @@ class DiagramLinks {
   showPicker(node, diagrams, generation, items = []) {
     this.disposePreview?.();
     const home = this.home;
-    const documents = [...diagrams.map(item => ({...item, kind:'diagram', key:`diagram:${item.id}`})),
+    const spaces = home.mindspace.spaces().map(space => ({...space, kind:'space', key:`space:${space.id}`, linkable:!S.sharedWorkspace?.root_id}));
+    const documents = [...spaces.filter(space => space.linkable), ...diagrams.map(item => ({...item, kind:'diagram', key:`diagram:${item.id}`})),
       ...items.filter(item => item.kind !== 'diagram').map(item => ({...item, key:`item:${item.id}`}))];
-    const savedKey = node.link?.item_id ? `item:${node.link.item_id}` : `diagram:${node.link?.diagram_id}`;
+    const savedKey = node.link?.space_id ? `space:${node.link.space_id}` : node.link?.item_id ? `item:${node.link.item_id}` : `diagram:${node.link?.diagram_id}`;
     let target = documents.find(item => item.key === savedKey) || documents.find(item => item.key === `diagram:${home.active.id}`) || documents[0];
     if (!target) return;
     let key = target.key === savedKey ? (target.kind === 'diagram' ? node.link.node_id : node.link.target?.id) : null;
     let scope = key ? (node.link?.target?.type === 'column' ? 'column' : 'part') : 'whole', plan;
     const targetType = () => target.kind === 'diagram' ? 'topic' : scope === 'column' ? 'column' : MindSpaceLinkTargets.type(target);
     const choices = () => target.kind === 'diagram' ? target.nodes.map((item, index) => ({id:item.id, label:item.text || `${t('diagram_link_untitled')} ${index + 1}`})) : MindSpaceLinkTargets.choices(target, undefined, targetType());
-    const linkValue = () => target.kind === 'diagram' ? {diagram_id:target.id, node_id:scope === 'part' ? key : null}
+    const linkValue = () => target.kind === 'space' ? {space_id:target.id} : target.kind === 'diagram' ? {diagram_id:target.id, node_id:scope === 'part' ? key : null}
       : {item_id:target.id, target:scope !== 'whole' ? {type:targetType(), id:key} : null};
     const validTarget = () => scope === 'whole' || (target.kind === 'diagram' ? choices().some(item => item.id === key) : MindSpaceLinkTargets.valid(target, linkValue().target));
     const optionLabel = item => {
-      const entry = item.kind === 'diagram' ? items.find(file => file.diagram_id === item.id) : item;
+      const entry = item.kind === 'space' ? null : item.kind === 'diagram' ? items.find(file => file.diagram_id === item.id) : item;
       const path = entry && home.mindspace.enabled() ? [home.mindspace.spaceName(entry.mindspace_id), ...home.mindspace.pathTo(entry.parent_id, entry.mindspace_id).map(folder => folder.name)].join(' / ') : '';
       return [path, t(`ms_kind_${item.kind}`), item.name].filter(Boolean).join(' · ');
     };
     const addParts = branch => branch.map(item => ({...item,children:[...addParts(item.children),...DiagramLinks.destinationParts(item)]}));
-    const tree = addParts(DiagramLinks.destinationTree(documents,items,home.mindspace.spaces()));
+    const tree = addParts(DiagramLinks.destinationTree(documents,items,spaces));
     const selectionKey = () => scope === 'whole' || targetType() === 'cell' ? target.key : `part:${target.key}:${targetType()}:${key}`;
     openModal('diagram_option_link', `<form id="diagram-link-form">
       <div class="field diagram-link-destination"><span id="diagram-link-element-label">${esc(t('ms_link_element'))}</span>
@@ -441,7 +447,7 @@ class DiagramLinks {
     const home = this.home, generation = home.generation;
     const sourceKey = home.selectedKey;
     if (!link || this.busy || home.switching) return;
-    if (link.item_id) return this.followItem(link);
+    if (link.item_id || link.space_id) return this.followItem(link);
     this.busy = true;
     try {
       let diagrams;
@@ -496,6 +502,13 @@ class DiagramLinks {
         }
         if (generation !== home.generation) return;
       } while (home.saving || home.hasChanges());
+      if (link.space_id) {
+        const space = mindspace?.spaces?.find(entry => entry.id === link.space_id);
+        if (!space || S.sharedWorkspace?.root_id) throw new Error(t('error_diagram_link_missing'));
+        S.data.mindspace = mindspace;
+        await home.mindspace.go(null, space.id);
+        return;
+      }
       const item = mindspace?.items.find(entry => entry.id === link.item_id);
       if (!MindSpaceLinkTargets.valid(item, link.target, habits)) throw new Error(t('error_diagram_link_missing'));
       S.data.mindspace = mindspace;

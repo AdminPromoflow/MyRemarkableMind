@@ -40,6 +40,44 @@ test('document links revalidate removed documents and cells against the fresh ca
     assert.equal(fixture.links.busy,false);
   }
 });
+test('folder and main-space links open the complete destination after refreshing its name and location',async()=>{
+  const folder={id:4,mindspace_id:7,kind:'folder',parent_id:5,name:'Renamed folder'};
+  const fixture=navigationFixture(folder);
+  await fixture.links.follow({item_id:4,target:null});
+  assert.deepEqual(fixture.arrivals,[[folder,7,null]]);
+  fixture.catalog.spaces=[{id:9,name:'Empty space'}];
+  await fixture.links.follow({space_id:9});
+  assert.deepEqual(fixture.arrivals,[[folder,7,null],[null,9]]);
+  assert.deepEqual(fixture.requests,['mindspace','mindspace']);
+  assert.deepEqual(fixture.errors,[]);
+  assert.equal(fixture.context.S.data.mindspace,fixture.catalog);
+  assert.equal(fixture.links.busy,false);
+});
+test('missing spaces and parent spaces outside a folder share cannot be followed',async()=>{
+  for(const shared of [false,true]) {
+    const fixture=navigationFixture({id:4,kind:'folder'});
+    fixture.catalog.spaces=shared ? [{id:9,name:'Private parent'}] : [];
+    if(shared)fixture.context.S.sharedWorkspace={root_id:4};
+    await fixture.links.follow({space_id:9});
+    assert.deepEqual(fixture.arrivals,[]);
+    assert.deepEqual(fixture.errors,['error_diagram_link_missing']);
+    assert.equal(fixture.links.busy,false);
+  }
+});
+test('folder and space previews show only immediate contents and use distinct whole-destination labels',()=>{
+  const {context,Targets}=setup();
+  context.S.data.mindspace={items:[
+    {id:4,kind:'folder',mindspace_id:7,parent_id:null,name:'<Folder>'},
+    {id:5,kind:'notes',mindspace_id:7,parent_id:4,name:'Inside'},
+    {id:6,kind:'notes',mindspace_id:7,parent_id:5,name:'Nested'},
+    {id:7,kind:'notes',mindspace_id:8,parent_id:null,name:'Other space'},
+    {id:8,kind:'notes',mindspace_id:8,parent_id:4,name:'Invalid parent'}]};
+  const root=Targets.preview({id:7,kind:'space'}),folder=Targets.preview(context.S.data.mindspace.items[0]);
+  assert.match(root,/&lt;Folder>/);assert.doesNotMatch(root,/Inside|Nested|Other space|Invalid parent/);
+  assert.match(folder,/Inside/);assert.doesNotMatch(folder,/Folder|Nested|Other space|Invalid parent/);
+  assert.equal(Targets.label({kind:'folder'},null),'ms_link_whole_folder');
+  assert.equal(Targets.label({kind:'space'},null),'ms_link_whole_space');
+});
 test('document navigation waits for saves and ignores a response from an abandoned editor',async()=>{
   const fixture=navigationFixture({id:4,kind:'notes'});
   fixture.home.finishBeforeSwitch=async()=>false;

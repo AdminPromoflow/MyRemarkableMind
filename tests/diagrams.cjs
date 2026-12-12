@@ -634,22 +634,22 @@ test('refreshing a selected child checkbox preserves its own text and accepts th
   }
 });
 
-test('item and cell links save the source before navigating across spaces', async () => {
-  for (const target of [null, {type:'cell', id:'B3'}]) {
+test('folder, item and cell links save the source before navigating across spaces', async () => {
+  for (const [kind,target] of [['folder',null],['spreadsheet',null],['spreadsheet',{type:'cell',id:'B3'}]]) {
     const {home, state, navigations} = savedEditor();
-    const sheet = {id:71, mindspace_id:90, kind:'spreadsheet', name:'Budget', parent_id:null, content:{rows:20,columns:8,cells:{}}};
+    const sheet = {id:71, mindspace_id:90, kind, name:'Budget', parent_id:null, content:{rows:20,columns:8,cells:{}}};
     home.nodes[0].link = {item_id:sheet.id, target};
     home.name = 'Pending source';
     const calls = [];
     home.makeRequest = async (action, data) => {
       calls.push(action);
       if (action === 'saveDiagram') return {...data, version:data.version+1};
-      return {diagrams:state.data.diagrams, habits:[], mindspace:{id:90, spaces:[{id:90,name:'Work'}],items:[sheet]}};
+      return {id:90, spaces:[{id:90,name:'Work'}],items:[sheet]};
     };
     await home.links.follow(home.nodes[0].link);
-    assert.deepEqual(calls, ['saveDiagram','data']);
+    assert.deepEqual(calls, ['saveDiagram','mindspace']);
     const url = new URL(navigations[0]);
-    assert.equal(url.searchParams.get('item'),'71');
+    assert.equal(url.searchParams.get(kind === 'folder' ? 'folder' : 'item'),'71');
     assert.equal(url.searchParams.get('space'),'90');
     assert.equal(url.searchParams.get('cell'),target?.id || null);
     assert.equal(url.searchParams.has('diagram'),false);
@@ -659,13 +659,31 @@ test('item and cell links save the source before navigating across spaces', asyn
   }
 });
 
+test('main-space links save the source and navigate to the root without retaining a document target',async()=>{
+  const {home,navigations}=savedEditor();
+  home.nodes[0].link={space_id:90};
+  home.name='Open work folder';
+  const calls=[];
+  home.makeRequest=async(action,data)=>{
+    calls.push(action);
+    return action==='saveDiagram' ? {...data,version:data.version+1} : {id:90,spaces:[{id:90,name:'Work'}],items:[]};
+  };
+  await home.links.follow(home.nodes[0].link);
+  assert.deepEqual(calls,['saveDiagram','mindspace']);
+  const url=new URL(navigations[0]);
+  assert.equal(url.searchParams.get('space'),'90');assert.equal(url.searchParams.get('folder'),'0');
+  assert.equal(url.searchParams.has('diagram'),false);assert.equal(url.searchParams.has('item'),false);
+  assert.equal(home.active.nodes[0].link.space_id,90);assert.equal(home.hasChanges(),false);
+  assert.match(home.links.badge(home.nodes[0]),/Work/);
+});
+
 test('missing items, removed cells and source save failures keep the current editor open', async () => {
   for (const problem of ['missing','cell','offline']) {
     const {home,state,navigations} = savedEditor();
     if (problem === 'offline') home.name = 'Unsaved source';
     home.makeRequest = async () => {
       if (problem === 'offline') throw new Error('Offline');
-      return {diagrams:state.data.diagrams, mindspace:{items:problem === 'missing' ? [] : [{id:71,kind:'spreadsheet',content:{rows:2,columns:2,cells:{}}}]},habits:[]};
+      return {items:problem === 'missing' ? [] : [{id:71,kind:'spreadsheet',content:{rows:2,columns:2,cells:{}}}]};
     };
     await home.links.follow({item_id:71,target:{type:'cell',id:'B3'}});
     assert.equal(navigations.length,0);
@@ -677,7 +695,7 @@ test('missing items, removed cells and source save failures keep the current edi
 test('typing during an item lookup is saved before leaving the source', async () => {
   const {home,state,navigations} = savedEditor();
   let release; let lookups = 0;
-  const data = {diagrams:state.data.diagrams,habits:[],mindspace:{items:[{id:71,kind:'notes',content:{text:''}}]}};
+  const data = {items:[{id:71,kind:'notes',content:{text:''}}]};
   home.makeRequest = async (action, payload) => {
     if (action === 'saveDiagram') return {...payload,version:payload.version+1};
     if (++lookups === 1) return new Promise(resolve => {release=resolve;});
@@ -698,9 +716,9 @@ test('column links save and navigate to the selected board column, even when it 
   home.nodes[0].link={item_id:71,target:{type:'column',id:'doing'}};
   const calls=[];
   home.makeRequest=async(action,data)=>{calls.push(action);return action==='saveDiagram'?{...data,version:2}:
-    {diagrams:state.data.diagrams,habits:[],mindspace:{id:90,spaces:[{id:90,name:'Work'}],items:[board]}};};
+    {id:90,spaces:[{id:90,name:'Work'}],items:[board]};};
   await home.links.follow(home.nodes[0].link);
-  assert.deepEqual(calls,['saveDiagram','data']);
+  assert.deepEqual(calls,['saveDiagram','mindspace']);
   assert.equal(new URL(navigations[0]).searchParams.get('column'),'doing');
   assert.equal(home.active.nodes[0].link.target.type,'column');
   assert.match(home.links.badge(home.nodes[0]),/ms_status_doing/);
