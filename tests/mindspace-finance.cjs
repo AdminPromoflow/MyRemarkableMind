@@ -54,13 +54,27 @@ test('choices include pasted values, are case-insensitive, safe for object-like 
  for (const cell of ['H1','I1','G2','F2']) assert.equal(Sheet.locked(s,cell),true);
  for (const cell of ['C2','H2','I2']) assert.equal(Sheet.locked(s,cell),false);
 });
-test('readers can render three tabs and financial filters but cannot create or edit projects',()=>{
+test('readers can render four tabs and financial filters but cannot create or edit projects',()=>{
  const s=sheet();s.finance.projects[0].name='<img onerror="bad">';
  const finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>false}});finance.state().tab='projects';
- assert.equal((finance.tabs().match(/role="tab"/g)||[]).length,3);
+ assert.equal((finance.tabs().match(/role="tab"/g)||[]).length,4);
  const html=finance.dashboard();assert.match(html,/data-ms-finance-filter="period"/);
  assert.doesNotMatch(html,/data-action="ms-finance-project/);assert.doesNotMatch(html,/<img/);
  assert.equal(finance.choiceButton('H2'),'');
+});
+
+test('bank interface starts empty, separates registers, escapes names and does not imply an active connection',()=>{
+ const s=sheet(),finance=new Finance({space:{active:{id:1,kind:'spreadsheet'},generation:1,draft:s,can:()=>true}});
+ finance.state().tab='banks';
+ assert.match(finance.dashboard(),/ms_finance_banks_empty/);
+ s.finance.banks=[{id:'one',name:'<img onerror="bad">',url:'javascript:alert(1)'},{id:'two',name:'Nequi',url:'https://www.nequi.com.co'}];
+ const html=finance.dashboard();
+ assert.equal((html.match(/data-ms-bank-tab=/g)||[]).length,2);
+ assert.match(html,/ms_finance_bank_pending/);assert.match(html,/disabled aria-describedby="ms-bank-import-hint"/);
+ assert.doesNotMatch(html,/<img|href="javascript:/);
+ finance.space.can=()=>false;finance.state().bank='two';
+ const reader=finance.dashboard();assert.match(reader,/aria-labelledby="ms-bank-tab-two"/);
+ assert.doesNotMatch(reader,/data-ms-bank-edit/);
 });
 
 test('distribution keeps refunds signed and handles empty or positive expenses without invalid percentages',()=>{

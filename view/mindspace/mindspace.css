@@ -193,6 +193,25 @@
 .ms-finance-tabs button { border:0; border-bottom:3px solid transparent; padding:12px 18px; background:transparent; color:var(--muted); font:inherit; cursor:pointer; white-space:nowrap; }
 .ms-finance-tabs [aria-selected='true'] { color:var(--purple-dark); border-color:var(--purple); font-weight:600; }
 .ms-finance-tabs button:focus-visible { outline:2px solid var(--purple); outline-offset:-2px; }
+.ms-banks-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:20px; }
+.ms-banks-heading h2, .ms-banks-heading h3 { margin:0; }
+.ms-banks-heading p { margin:8px 0 0; color:var(--muted); font-size:.85rem; line-height:1.5; }
+.ms-banks-heading > .btn { flex-shrink:0; }
+.ms-bank-tabs { display:flex; gap:8px; overflow-x:auto; margin-bottom:18px; padding:2px; }
+.ms-bank-tabs button { border:1px solid var(--line); border-radius:10px; padding:10px 18px; background:var(--surface); color:var(--muted); font:inherit; font-size:.85rem; white-space:nowrap; cursor:pointer; }
+.ms-bank-tabs [aria-selected='true'] { background:var(--lavender-wash); border-color:var(--purple); color:var(--purple-dark); font-weight:600; }
+.ms-bank-tabs button:focus-visible { outline:2px solid var(--purple); outline-offset:1px; }
+.ms-bank-mark { display:inline-flex; width:56px; height:56px; align-items:center; justify-content:center; flex-shrink:0; border-radius:16px; background:var(--lavender-wash); color:var(--purple-dark); font-size:1.7rem; font-weight:650; }
+.ms-bank-empty { display:grid; justify-items:center; gap:16px; text-align:center; border:1px dashed var(--line); background:var(--surface); border-radius:16px; padding:40px 20px; }
+.ms-bank-empty h3, .ms-bank-empty p { margin:0; }.ms-bank-empty p { max-width:460px; color:var(--muted); line-height:1.6; }
+.ms-bank-connection { border:1px solid var(--line); border-radius:16px; padding:22px; margin-bottom:18px; background:var(--surface); }
+.ms-bank-identity { display:flex; align-items:center; gap:16px; }.ms-bank-identity h3 { margin:0 0 8px; overflow-wrap:anywhere; }
+.ms-bank-status { display:inline-block; font-size:.7rem; border:1px solid var(--line); background:var(--lavender-wash); color:var(--muted); border-radius:20px; padding:4px 9px; }
+.ms-bank-connection > p, .ms-bank-register > p { color:var(--muted); font-size:.8rem; line-height:1.6; }
+.ms-bank-actions { display:flex; flex-wrap:wrap; gap:20px; margin-top:18px; font-size:.8rem; }
+.ms-bank-register .ms-banks-heading { margin-bottom:10px; }
+.ms-sheet .ms-bank-register .ms-bank-register-empty { padding:34px 16px; text-align:center; color:var(--muted); white-space:normal; }
+@media(max-width:600px) { .ms-banks-heading { align-items:start; flex-direction:column; }.ms-bank-connection { padding:18px 14px; } }
 .ms-sheet.ms-ledger .has-choice input { width:200px; padding-right:28px; text-align:left; }
 .ms-finance-choice { position:absolute; bottom:2px; right:2px; width:24px; height:26px; border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--purple-dark); cursor:pointer; z-index:4; }
 .ms-finance-options { position:fixed; z-index:1000; width:290px; max-width:calc(100vw - 16px); max-height:min(350px,70vh); overflow:auto; padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 35px #0003; }
@@ -269,7 +288,7 @@ body[data-theme='dark'] .ms-finance-filter-panel input[type='date'] { color-sche
 .ms-finance-projects { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:14px; margin-top:16px; }
 .ms-finance-projects .ms-finance-totals { gap:6px; }.ms-finance-projects .ms-finance-totals > div { padding:10px; }.ms-finance-projects dd { font-size:1rem; }
 @media(max-width:480px) {
-  .ms-finance-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
+  .ms-finance-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; }
   .ms-finance-tabs button { padding:10px 3px; font-size:.8rem; white-space:normal; }
   .ms-finance-totals { grid-template-columns:minmax(0,1fr); gap:6px; }
   .ms-finance-totals > div { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:10px; }

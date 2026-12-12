@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 final class SpreadsheetFinance
 {
+    public static function banksForOwner(string $email): array
+    {
+        if (mb_strtolower(trim($email)) !== 'aleinarossui@gmail.com') return [];
+        return [
+            ['id'=>'bancolombia','name'=>'Bancolombia','url'=>'https://www.bancolombia.com'],
+            ['id'=>'nequi','name'=>'Nequi','url'=>'https://www.nequi.com.co'],
+        ];
+    }
+
     private const LEGACY_TYPES = ['Gastos fijos','Gastos variables necesarios','Gastos discrecionales','Deudas','Ahorros','Inversiones','Donaciones',
         'Fixed expenses','Necessary variable expenses','Discretionary expenses','Debts','Savings','Investments','Donations'];
 
@@ -22,11 +31,12 @@ final class SpreadsheetFinance
         return $index < 26 ? chr(65+$index) : 'A'.chr(65+$index-26);
     }
 
-    public static function normalize(array $sheet): array
+    public static function normalize(array $sheet, array $defaultBanks = []): array
     {
         if (($sheet['template'] ?? '') !== 'ledger') return $sheet;
         $es = ($sheet['template_language'] ?? 'en') === 'es';
         if (isset($sheet['finance'])) {
+            if (!array_key_exists('banks', $sheet['finance'])) $sheet['finance']['banks'] = $defaultBanks;
             // Upgrade the lists without reclassifying any recorded transaction.
             if (!array_key_exists('income_types', $sheet['finance'])) {
                 $sheet['finance']['income_types'] = $es ? ['Fijo','Variable'] : ['Fixed','Variable'];
@@ -50,7 +60,7 @@ final class SpreadsheetFinance
         $sheet['finance'] = ['type_column'=>self::column($free[0]), 'project_column'=>self::column($free[1]),
             'categories'=>[], 'income_types'=>$es ? ['Fijo','Variable'] : ['Fixed','Variable'],
             'expense_types'=>$es ? ['Indispensable','Necesario','Innecesario'] : ['Essential','Necessary','Unnecessary'],
-            'projects'=>[]];
+            'projects'=>[], 'banks'=>$defaultBanks];
         $sheet['columns'] = max($sheet['columns'], $free[1]+1);
         $cells[$sheet['finance']['type_column'].'1'] = $es ? 'Tipo de movimiento' : 'Transaction type';
         $cells[$sheet['finance']['project_column'].'1'] = $es ? 'Proyecto' : 'Project';
@@ -96,6 +106,22 @@ final class SpreadsheetFinance
             $clean['projects'][] = ['name'=>$name,'description'=>$description,'start'=>$start,'end'=>$end];
         }
         self::names($names);
+        $banks = array_key_exists('banks', $data) ? $data['banks'] : ($existing['banks'] ?? []);
+        if (!is_array($banks) || !array_is_list($banks) || count($banks) > 20) fail('error_validation');
+        $clean['banks'] = []; $bankIds = []; $bankNames = [];
+        foreach ($banks as $bank) {
+            if (!is_array($bank)) fail('error_validation');
+            $id = $bank['id'] ?? null;
+            if (!is_string($id) || !preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D', $id) || isset($bankIds[$id])) fail('error_validation');
+            $name = self::names([$bank['name'] ?? null])[0];
+            $url = $bank['url'] ?? '';
+            if (!is_string($url) || strlen($url) > 2000) fail('error_validation');
+            $url = trim($url);
+            if ($url !== '' && (!filter_var($url, FILTER_VALIDATE_URL) || strtolower(parse_url($url, PHP_URL_SCHEME) ?? '') !== 'https' || parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null)) fail('ms_finance_bank_url_error');
+            $bankIds[$id] = true; $bankNames[] = $name;
+            $clean['banks'][] = ['id'=>$id,'name'=>$name,'url'=>$url];
+        }
+        self::names($bankNames);
         return $clean;
     }
 }

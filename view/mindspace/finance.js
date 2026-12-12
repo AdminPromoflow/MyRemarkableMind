@@ -6,7 +6,7 @@ class MindSpaceFinance {
   get sheet() { return this.space.draft; }
   state() {
     const key = `${this.space.generation}:${this.space.active.id}`;
-    if (!this.states.has(key)) this.states.set(key, {tab:'movements',period:'month',from:'',to:'',project:'',chart:'overview'});
+    if (!this.states.has(key)) this.states.set(key, {tab:'movements',period:'month',from:'',to:'',project:'',chart:'overview',bank:''});
     return this.states.get(key);
   }
   static field(sheet, key) {
@@ -98,19 +98,30 @@ class MindSpaceFinance {
   money(value) { return new Intl.NumberFormat(S.language === 'es' ? 'es-CO' : 'en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value/100); }
   tabs() {
     const state = this.state();
-    return `<div class="ms-finance-tabs" role="tablist" aria-label="${esc(t('ms_finance_tabs'))}">${['movements','summary','projects'].map(tab => `<button type="button" role="tab" id="ms-finance-tab-${tab}" aria-controls="ms-finance-panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}" data-action="ms-finance-tab" data-tab="${tab}">${esc(t(`ms_finance_${tab}`))}</button>`).join('')}</div>`;
+    return `<div class="ms-finance-tabs" role="tablist" aria-label="${esc(t('ms_finance_tabs'))}">${['movements','summary','projects','banks'].map(tab => `<button type="button" role="tab" id="ms-finance-tab-${tab}" aria-controls="ms-finance-panel" aria-selected="${state.tab === tab}" tabindex="${state.tab === tab ? 0 : -1}" data-action="ms-finance-tab" data-tab="${tab}">${esc(t(`ms_finance_${tab}`))}</button>`).join('')}</div>`;
   }
   choiceButton(key) {
     const field = MindSpaceFinance.field(this.sheet,key);
     return field && this.space.can('edit') ? `<button type="button" class="ms-finance-choice" data-action="ms-finance-choice" data-cell="${key}" aria-haspopup="dialog" aria-label="${esc(t(`ms_finance_choose_${field}`))}" title="${esc(t(`ms_finance_choose_${field}`))}">▾</button>` : '';
   }
   async tab(tab) {
-    if (!['movements','summary','projects'].includes(tab)) return;
+    if (!['movements','summary','projects','banks'].includes(tab)) return;
     this.closeChoices(); this.state().tab = tab; this.editor.refresh();
     document.getElementById(`ms-finance-tab-${tab}`)?.focus({preventScroll:true});
   }
   event(type,event) {
     if (this.space.active?.kind !== 'spreadsheet' || !this.sheet?.finance) return false;
+    const bankTab = event.target.closest?.('[data-ms-bank-tab]');
+    if (bankTab && (type === 'click' || type === 'keydown' && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key))) {
+      const banks = this.sheet.finance.banks || [], index = banks.findIndex(bank => bank.id === bankTab.dataset.msBankTab);
+      if (index < 0) return false;
+      event.preventDefault();
+      const next = type === 'click' ? index : event.key === 'Home' ? 0 : event.key === 'End' ? banks.length-1 : (index+(event.key === 'ArrowLeft' ? banks.length-1 : 1))%banks.length;
+      this.state().bank = banks[next].id; this.editor.refresh();
+      document.querySelector(`[data-ms-bank-tab="${banks[next].id}"]`)?.focus({preventScroll:true}); return true;
+    }
+    const bankAction = event.target.closest?.('[data-ms-bank-edit]');
+    if (bankAction && type === 'click') { event.preventDefault(); void this.bankForm(bankAction.dataset.msBankEdit || null); return true; }
     const drill = event.target.closest?.('[data-ms-finance-drill]');
     if (drill && (type === 'click' || type === 'keydown' && ['Enter',' '].includes(event.key))) {
       const view = drill.dataset.msFinanceDrill;
@@ -121,8 +132,8 @@ class MindSpaceFinance {
     }
     if (type === 'keydown' && event.target.closest?.('.ms-finance-tabs') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
       event.preventDefault();
-      const tabs = ['movements','summary','projects'], index = tabs.indexOf(this.state().tab);
-      void this.tab(tabs[event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index+(event.key === 'ArrowLeft' ? 2 : 1))%3]); return true;
+      const tabs = ['movements','summary','projects','banks'], index = tabs.indexOf(this.state().tab);
+      void this.tab(tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 : (index+(event.key === 'ArrowLeft' ? tabs.length-1 : 1))%tabs.length]); return true;
     }
     const filter = event.target.dataset?.msFinanceFilter;
     if (filter && type === 'change') {
@@ -218,6 +229,42 @@ class MindSpaceFinance {
     const state = this.state();
     return `<div class="ms-finance-filters"><label>${esc(t('ms_finance_group'))}<select data-ms-finance-filter="period">${['week','month','quarter','year'].map(period => `<option value="${period}" ${period === state.period ? 'selected' : ''}>${esc(t(`ms_finance_${period}`))}</option>`).join('')}</select></label><label>${esc(t('start_date'))}<input type="date" data-ms-finance-filter="from" value="${esc(state.from)}"></label><label>${esc(t('end_date'))}<input type="date" data-ms-finance-filter="to" value="${esc(state.to)}"></label>${projects ? `<label>${esc(t('ms_finance_project'))}<select data-ms-finance-filter="project"><option value="">${esc(t('ms_finance_all_projects'))}</option>${MindSpaceFinance.choices(this.sheet,'projects').map(name => `<option value="${esc(name)}" ${state.project === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>` : ''}</div>`;
   }
+  async bankForm(bankId = null) {
+    const space = this.space, id = space.active.id, generation = space.generation;
+    if (!space.can('edit') || !await space.flush() || space.active?.id !== id || space.generation !== generation) return;
+    const existing = (this.sheet.finance.banks || []).find(bank => bank.id === bankId);
+    if (bankId && !existing) return;
+    const newId = existing?.id || crypto.randomUUID();
+    openModal(existing ? 'ms_finance_bank_edit' : 'ms_finance_bank_add', `<form id="ms-bank-form"><p class="ms-add-context">${esc(t('ms_finance_bank_form_hint'))}</p><label class="field"><span>${esc(t('ms_finance_bank_name'))}</span><input name="name" required maxlength="120" value="${esc(existing?.name || '')}" autocomplete="off"></label><label class="field"><span>${esc(t('ms_finance_bank_url'))}</span><input name="url" type="url" pattern="https://.*" maxlength="2000" placeholder="https://" value="${esc(existing?.url || '')}"></label>${formFooter(existing ? 'save' : 'create')}</form>`);
+    const form = document.getElementById('ms-bank-form');
+    form.addEventListener('submit',event => { event.preventDefault(); void space.submit(form,async values => {
+      if (space.active?.id !== id || space.generation !== generation || !space.can('edit')) throw new Error(t('error_forbidden'));
+      const banks = this.sheet.finance.banks || [], name = String(values.get('name')).trim(), url = String(values.get('url')).trim();
+      if (!name) throw new Error(t('error_validation'));
+      if (banks.some(bank => bank.id !== newId && bank.name.toLowerCase() === name.toLowerCase())) throw new Error(t('ms_finance_exists'));
+      if (!existing && banks.length >= 20) throw new Error(t('ms_finance_bank_limit'));
+      const before = JSON.parse(JSON.stringify(this.sheet)), selected = this.state().bank;
+      const bank = {id:newId,name,url};
+      this.sheet.finance.banks = existing ? banks.map(entry => entry.id === newId ? bank : entry) : [...banks,bank];
+      this.state().bank = newId; space.changed();
+      if (!await space.save()) {
+        if (space.active?.id === id && space.generation === generation) { space.draft = before; this.state().bank = selected; }
+        throw new Error(space.error || t('error_server'));
+      }
+      if (space.active?.id !== id || space.generation !== generation) return;
+      closeModal(); this.editor.refresh(); document.querySelector(`[data-ms-bank-tab="${newId}"]`)?.focus({preventScroll:true});
+    }); });
+  }
+  banksDashboard() {
+    const banks = this.sheet.finance.banks || [], editable = this.space.can('edit');
+    const selected = banks.find(bank => bank.id === this.state().bank) || banks[0];
+    const add = `<button type="button" class="btn primary" data-ms-bank-edit="">${icon('plus')}${esc(t('ms_finance_bank_connect'))}</button>`;
+    const header = `<header class="ms-banks-heading"><div><h2>${esc(t('ms_finance_banks'))}</h2><p>${esc(t('ms_finance_banks_hint'))}</p></div>${banks.length && editable ? add : ''}</header>`;
+    if (!selected) return `${header}<section class="ms-bank-empty"><span class="ms-bank-mark" aria-hidden="true">↔</span><h3>${esc(t('ms_finance_banks_empty'))}</h3><p>${esc(t('ms_finance_banks_empty_hint'))}</p>${editable ? add : ''}</section>`;
+    let url = '';
+    try { const parsed = new URL(selected.url); if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) url = parsed.href; } catch {}
+    return `${header}<div class="ms-bank-tabs" role="tablist" aria-label="${esc(t('ms_finance_banks'))}">${banks.map(bank => `<button type="button" role="tab" id="ms-bank-tab-${esc(bank.id)}" aria-controls="ms-bank-panel" aria-selected="${bank.id === selected.id}" tabindex="${bank.id === selected.id ? 0 : -1}" data-ms-bank-tab="${esc(bank.id)}">${esc(bank.name)}</button>`).join('')}</div><section id="ms-bank-panel" role="tabpanel" aria-labelledby="ms-bank-tab-${esc(selected.id)}"><div class="ms-bank-connection"><div class="ms-bank-identity"><span class="ms-bank-mark" aria-hidden="true">${esc(selected.name.slice(0,1).toUpperCase())}</span><div><h3>${esc(selected.name)}</h3><span class="ms-bank-status">${esc(t('ms_finance_bank_pending'))}</span></div></div><p>${esc(t('ms_finance_bank_pending_hint'))}</p><div class="ms-bank-actions">${url ? `<a class="text-btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t('ms_finance_bank_open'))} ↗</a>` : ''}${editable ? `<button type="button" class="text-btn" data-ms-bank-edit="${esc(selected.id)}">${esc(t('ms_finance_bank_edit'))}</button>` : ''}</div></div><section class="ms-finance-card ms-bank-register"><header class="ms-banks-heading"><h3>${esc(t('ms_finance_bank_register',{bank:selected.name}))}</h3><button type="button" class="btn" disabled aria-describedby="ms-bank-import-hint">${esc(t('ms_finance_bank_import'))}</button></header><p id="ms-bank-import-hint">${esc(t('ms_finance_bank_import_hint'))}</p><div class="ms-finance-table"><table><thead><tr>${['date','description','ms_ledger_income','ms_ledger_expense','ms_ledger_balance'].map(key => `<th scope="col">${esc(t(key))}</th>`).join('')}</tr></thead><tbody></tbody></table></div><p class="ms-bank-register-empty">${esc(t('ms_finance_bank_no_movements'))}</p></section></section>`;
+  }
   totals(total) {
     return `<dl class="ms-finance-totals">${['income','expense','balance'].map(name => `<div><dt>${esc(t(name === 'balance' ? 'ms_finance_net' : `ms_ledger_${name}`))}</dt><dd>${esc(this.money(total[name]))}</dd></div>`).join('')}</dl>`;
   }
@@ -304,6 +351,7 @@ class MindSpaceFinance {
   }
   dashboard() {
     const state = this.state(), projects = state.tab === 'projects';
+    if (state.tab === 'banks') return this.banksDashboard();
     const filters = {...state,project:projects ? state.project : ''};
     const invalidRange = state.from && state.to && state.to < state.from;
     const report = invalidRange ? null : MindSpaceFinance.report(this.sheet,{...filters,projectsOnly:projects});

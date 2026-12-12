@@ -273,7 +273,7 @@ try:
  test_mindspace(ms_owner, ms_other, guest, check)
  test_invoices(ms_owner, ms_other, guest, check)
  from sheet_finance_acceptance import run as test_finance
- test_finance(ms_owner, ms_other, guest, check)
+ test_finance(ms_owner, ms_other, guest, check, owner)
  from file_library_acceptance import run as test_file_library
  test_file_library(ms_owner, ms_other, guest, check, BASE)
  from item_links_acceptance import run as test_item_links

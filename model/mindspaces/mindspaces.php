@@ -116,7 +116,7 @@ final class MindSpacesModel extends BaseModel
             LEFT JOIN mindspace_items i ON i.diagram_id=d.id WHERE d.owner_user_id=? AND i.id IS NULL", [$space['id'], $this->uid()]);
         }
         $space ??= ['id' => null, 'name' => 'MindSpace'];
-        $space['items'] = array_map(self::response(...), $this->db->all(
+        $space['items'] = array_map($this->response(...), $this->db->all(
             'SELECT i.*,COALESCE(d.name,i.name) AS name,d.version AS diagram_version FROM mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id LEFT JOIN diagrams d ON d.id=i.diagram_id WHERE m.owner_user_id=? ORDER BY i.sort_order,i.id', [$this->uid()]));
         // Only expose destination names within this owner's catalog; never file bytes
         // or event descriptions. Shared workspaces filter this catalog by item scope.
@@ -249,13 +249,13 @@ final class MindSpacesModel extends BaseModel
         $this->db->run("DELETE FROM mindspace_items WHERE id IN ($placeholders)", $ids);
     }
 
-    private static function response(array $item): array
+    private function response(array $item): array
     {
         $item['content'] = json_decode($item['content_json'], true, 32, JSON_THROW_ON_ERROR);
         $item['kind'] = self::boardKind($item['kind']);
         if ($item['kind'] === 'kanban') $item['content'] = self::normalizeBoard($item['content']);
         if ($item['kind'] === 'spreadsheet') {
-            $item['content'] = SpreadsheetFinance::normalize($item['content']);
+            $item['content'] = SpreadsheetFinance::normalize($item['content'], SpreadsheetFinance::banksForOwner($this->user['email'] ?? ''));
             $item['content']['cells'] = (object) $item['content']['cells'];
             if (isset($item['content']['cell_styles'])) $item['content']['cell_styles'] = (object) $item['content']['cell_styles'];
         }
@@ -276,7 +276,7 @@ final class MindSpacesModel extends BaseModel
         $existing = $this->db->one('SELECT id,kind FROM mindspace_items WHERE mindspace_id=? AND client_key=?', [$space['id'], $key]);
         if ($existing) {
             if (self::boardKind($existing['kind']) !== $kind) fail('error_validation');
-            return self::response($this->item((int) $existing['id']));
+            return $this->response($this->item((int) $existing['id']));
         }
         $parent = $this->parent($data['parent_id'] ?? null, null, (int) $space['id']);
         if ($kind === 'diagram') {
@@ -285,13 +285,13 @@ final class MindSpacesModel extends BaseModel
             $diagram = (new DiagramsModel($this->db, $this->user))->save(['name' => $name, 'client_key' => $key,
                 'nodes' => [['id' => 'root', 'parent_id' => null, 'text' => '']]]);
             $this->db->run('UPDATE mindspace_items SET mindspace_id=?,parent_id=?,sort_order=? WHERE id=?', [$space['id'], $parent, $this->nextOrder((int) $space['id']), $diagram['mindspace_item_id']]);
-            return self::response($this->item((int) $diagram['mindspace_item_id']));
+            return $this->response($this->item((int) $diagram['mindspace_item_id']));
         }
         $content = match ($kind) {
             'folder', 'files', 'life' => new stdClass(),
             'goal' => ['goal_id'=>(int)$data['goal_id']],
             'notes' => ['text' => '', 'font' => 'edwardian', 'pages' => [['text' => '', 'date' => null, 'manual' => true]]],
-            'spreadsheet' => self::newSheet($data),
+            'spreadsheet' => self::newSheet($data, SpreadsheetFinance::banksForOwner($this->user['email'] ?? '')),
             'habits' => ['habit_ids' => []],
             default => ['cards' => [], 'columns' => self::defaultColumns(), 'sprint' => ['name' => '', 'goal' => '', 'start' => null, 'end' => null]],
         };
@@ -299,7 +299,7 @@ final class MindSpacesModel extends BaseModel
             [$space['id'], $parent, $kind, $name, json_encode($content, JSON_THROW_ON_ERROR), $key, $this->nextOrder((int) $space['id'])]);
         $id = $this->db->id();
         if ($kind === 'life') (new LifeModel($this->db,$this->user))->initialize($id,$data);
-        return self::response($this->item($id));
+        return $this->response($this->item($id));
     }
 
     public function save(array $data): array
@@ -324,7 +324,7 @@ final class MindSpacesModel extends BaseModel
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new GoalsModel($this->db, $this->user))->syncBoard((int) $item['id'], $data['content']['cards'] ?? [], json_decode($content,true));
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new ActivityPriority($this->db, $this->user))->syncBoard((int) $item['id'], json_decode($content,true)['cards']);
         if ($item['kind'] === 'folder') $this->db->run('UPDATE habit_categories SET name=? WHERE source_folder_id=? AND owner_user_id=?', [mb_substr($name,0,100),$item['id'],$this->uid()]);
-        return self::response($this->item((int) $item['id']));
+        return $this->response($this->item((int) $item['id']));
     }
 
     public function moveSheetRow(array $data): array
@@ -335,7 +335,7 @@ final class MindSpacesModel extends BaseModel
         $old = json_decode($item['content_json'],true,32,JSON_THROW_ON_ERROR);
         $from = $data['from']; $to = $data['to'];
         $moved = SpreadsheetRows::move($old,$from,$to);
-        if ($from === $to) return self::response($item);
+        if ($from === $to) return $this->response($item);
         // Reuse validation and rebuild template formulas (running balances etc.).
         $content = $this->content('spreadsheet',$moved,$moved);
         if (!empty($old['invoices'])) {
@@ -353,7 +353,7 @@ final class MindSpacesModel extends BaseModel
         $json = json_encode($content,JSON_THROW_ON_ERROR);
         if (strlen($json)>1000000) fail('error_validation');
         $this->db->run('UPDATE mindspace_items SET content_json=?,version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?', [$json,$item['id']]);
-        return self::response($this->item((int) $item['id']));
+        return $this->response($this->item((int) $item['id']));
     }
 
     private static function text(mixed $value, int $max): string
@@ -362,7 +362,7 @@ final class MindSpacesModel extends BaseModel
         return $value;
     }
 
-    private static function newSheet(array $data): array
+    private static function newSheet(array $data, array $defaultBanks = []): array
     {
         $template = Validate::choice($data['template'] ?? 'blank', ['blank', 'ledger', 'budget', 'inventory', 'projects']);
         if ($template === 'blank') return ['rows' => 30, 'columns' => 10, 'cells' => new stdClass()];
@@ -375,7 +375,7 @@ final class MindSpacesModel extends BaseModel
                 : ['Housing', 'Groceries', 'Transport', 'Utilities', 'Health', 'Leisure', 'Other'];
             foreach ($categories as $i => $category) $sheet['cells']['A' . ($i + 2)] = $category;
         }
-        return self::sheetTemplate(SpreadsheetFinance::normalize($sheet));
+        return self::sheetTemplate(SpreadsheetFinance::normalize($sheet, $defaultBanks));
     }
 
     private static function sheetTemplate(array $sheet): array
@@ -468,7 +468,7 @@ final class MindSpacesModel extends BaseModel
         if (in_array($kind, ['folder','files'], true)) return [];
         if ($kind === 'notes') return self::noteContent($data);
         if ($kind === 'spreadsheet') {
-            $existing = SpreadsheetFinance::normalize($existing);
+            $existing = SpreadsheetFinance::normalize($existing, SpreadsheetFinance::banksForOwner($this->user['email'] ?? ''));
             $rows = $data['rows'] ?? null; $columns = $data['columns'] ?? null; $cells = $data['cells'] ?? null;
             if (!is_int($rows) || $rows < 1 || $rows > 200 || !is_int($columns) || $columns < 1 || $columns > 52 || !is_array($cells) || count($cells) > 10400) fail('error_validation');
             $clean = [];
@@ -632,7 +632,7 @@ final class MindSpacesModel extends BaseModel
             $content['invoices'][$key] = ['name' => $name];
         }
         $this->db->run('UPDATE mindspace_items SET content_json=?,version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?', [json_encode($content, JSON_THROW_ON_ERROR), $item['id']]);
-        return self::response($this->item((int) $item['id']));
+        return $this->response($this->item((int) $item['id']));
     }
 
     public function move(array $data): array
@@ -647,6 +647,6 @@ final class MindSpacesModel extends BaseModel
         $parent = $this->parent($data['parent_id'], (int) $item['id'], (int) $space['id']);
         $this->db->run('UPDATE mindspace_items SET parent_id=?,sort_order=?,version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?',
             [$parent, $this->nextOrder((int) $space['id']), $item['id']]);
-        return self::response($this->item((int) $item['id']));
+        return $this->response($this->item((int) $item['id']));
     }
 }
