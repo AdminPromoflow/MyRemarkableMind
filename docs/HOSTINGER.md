@@ -1,5 +1,17 @@
 # Instalar en Hostinger
 
+## Check de tareas y creación en Pendings — 11 de diciembre de 2026
+
+Safari mostró errores HTTP 404 repetidos en `controller/dashboard/index.php?action=data`, la consulta que actualiza la pantalla después de completar una actividad o guardar un pendiente. En la misma sesión autenticada, esa ruta y `api.php?action=data` devolvieron HTTP 200 con JSON válido al consultarlas con `cache: 'no-store'`. Las peticiones AJAX usan ahora esa opción para evitar reutilizar datos antiguos o errores del alojamiento almacenados en caché.
+
+La corrección está en `view/global/request.js` y debe publicarse por Git; no requiere SQL. Se verificaron 31 pruebas JavaScript, incluidas regresiones de marcar/desmarcar tareas y hábitos, crear pendientes y mostrar fallos reales de conexión sin repetir el guardado. Las tres regresiones de caché fallan al retirar la corrección. La suite del servidor pasó 536 comprobaciones HTTP en una base aislada. El diagnóstico de producción solo consultó datos; no modificó actividades reales.
+
+## Enlace a Mis finanzas — 11 de diciembre de 2026
+
+Se reprodujo en Safari el error al seguir la flecha de «11. Mis finanzas» del diagrama Me. La petición `controller/dashboard/index.php?action=data` devolvía HTTP 404. Los enlaces a documentos consultan ahora el catálogo autorizado mediante `mindspace`, sin depender de actualizar todo el dashboard. Conservan el guardado pendiente, la validación del destino y los enlaces a celdas; los destinos de hábitos específicos mantienen su comprobación actualizada de hábitos.
+
+Validación: 38 pruebas JavaScript y navegación real en Chrome con la ruta de dashboard simulada como HTML 404. Se comprobó apertura del libro con cuatro pestañas, regreso al diagrama, apertura y recarga de una celda concreta y regreso al cuadro de origen. El cambio de código queda preparado para publicación por Git; no requiere migración SQL ni modifica los datos de la hoja.
+
 ## Excepciones de hábitos — 11 de diciembre de 2026
 
 Al revisar el error de base de datos en Chrome, el código publicado ya incluía las excepciones, pero `u348170507_habits` llegaba hasta `036_goal_subfolders.sql` y no tenía `habit_exceptions`. Se aplicó únicamente `037_habit_exceptions.sql` mediante phpMyAdmin y se registró su SHA-256 `0a8ac6733e346671f1a8676d4323a8ca06629acc3777547d02bbfc2901f208fb` en `schema_migrations`, sin ejecutar semillas ni importar datos.

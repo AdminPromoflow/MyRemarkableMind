@@ -208,6 +208,14 @@ final class DiagramsModel extends BaseModel
                 ];
             }
             $node = ['id' => $id, 'parent_id' => $parent, 'text' => $text, 'layout' => $layout];
+            if (array_key_exists('web_url', $item)) {
+                $url = $item['web_url'];
+                if ($url !== null && (!is_string($url) || strlen($url) > 2048
+                    || !filter_var($url, FILTER_VALIDATE_URL)
+                    || !in_array(strtolower(parse_url($url, PHP_URL_SCHEME) ?? ''), ['http', 'https'], true)
+                    || parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null)) fail('diagram_web_link_invalid');
+                $node['web_url'] = $url;
+            }
             if (array_key_exists('link', $item)) {
                 $link = $item['link'];
                 if ($link !== null) {
@@ -299,7 +307,7 @@ final class DiagramsModel extends BaseModel
         $states = $sync->states($id)[$id] ?? [];
         $changes = [];
         $existingContent = [];
-        foreach ($this->db->all('SELECT node_key,node_width,image_data,labels_json,checkbox_state,link_json FROM diagram_nodes WHERE diagram_id=?', [$id]) as $existing) {
+        foreach ($this->db->all('SELECT node_key,node_width,image_data,labels_json,checkbox_state,link_json,web_url FROM diagram_nodes WHERE diagram_id=?', [$id]) as $existing) {
             $existingContent[$existing['node_key']] = $existing;
         }
         $imageBytes = 0;
@@ -328,6 +336,7 @@ final class DiagramsModel extends BaseModel
                 }
             }
             if (!array_key_exists('width', $node)) $node['width'] = $existing['node_width'] ?? null;
+            if (!array_key_exists('web_url', $node)) $node['web_url'] = $existing['web_url'] ?? null;
             if (!array_key_exists('image', $node)) $node['image'] = $existing['image_data'] ?? null;
             if (!array_key_exists('checkbox', $node)) $node['checkbox'] = $existing['checkbox_state'] ?? null;
             if (array_key_exists($node['id'], $states)) {
@@ -347,8 +356,8 @@ final class DiagramsModel extends BaseModel
         foreach ($nodes as $position => $node) {
             $layout = $node['layout'];
             $this->db->run(
-                'INSERT INTO diagram_nodes(diagram_id,node_key,parent_key,text,sort_order,layout_mode,layout_direction,layout_vertical,layout_horizontal,position_x,position_y,node_width,image_data,labels_json,checkbox_state,link_json) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$id, $node['id'], $node['text'], $position, $layout['mode'] ?? null, $layout['direction'] ?? null, $layout['vertical'] ?? null, $layout['horizontal'] ?? null, $node['x'], $node['y'], $node['width'], $node['image'], json_encode($node['labels'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $node['checkbox'] === null ? null : (int) $node['checkbox'], $node['link'] === null ? null : json_encode($node['link'], JSON_THROW_ON_ERROR)],
+                'INSERT INTO diagram_nodes(diagram_id,node_key,parent_key,text,sort_order,layout_mode,layout_direction,layout_vertical,layout_horizontal,position_x,position_y,node_width,image_data,labels_json,checkbox_state,link_json,web_url) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$id, $node['id'], $node['text'], $position, $layout['mode'] ?? null, $layout['direction'] ?? null, $layout['vertical'] ?? null, $layout['horizontal'] ?? null, $node['x'], $node['y'], $node['width'], $node['image'], json_encode($node['labels'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $node['checkbox'] === null ? null : (int) $node['checkbox'], $node['link'] === null ? null : json_encode($node['link'], JSON_THROW_ON_ERROR), $node['web_url']],
             );
         }
         foreach ($nodes as $node) {
@@ -373,6 +382,7 @@ final class DiagramsModel extends BaseModel
             'labels' => json_decode($node['labels_json'] ?? '[]', true, 8, JSON_THROW_ON_ERROR),
             // Keep the legacy representation for topics without a link.
             ...($node['link_json'] === null ? [] : ['link' => json_decode($node['link_json'], true, 8, JSON_THROW_ON_ERROR)]),
+            ...($node['web_url'] === null ? [] : ['web_url' => $node['web_url']]),
         ];
     }
 }

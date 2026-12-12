@@ -71,6 +71,7 @@
       {{image}}
       <input type="checkbox" class="diagram-task-checkbox" id="diagram-checkbox{{suffix}}"
         aria-label="{{checkboxTaskLabel}}" hidden>
+      <div class="diagram-node-name {{webLinkClass}}">
       <textarea
         id="diagram-name{{suffix}}"
         rows="1"
@@ -85,6 +86,8 @@
         aria-hidden="true"
       >
 {{name}}</textarea>
+      {{webLink}}
+      </div>
       {{insideLabels}}
     </div>
     {{branchToggle}}
@@ -128,7 +131,7 @@
         <button type="button" role="menuitem" data-action="schedule-diagram-node" aria-label="{{calendarLabel}}" title="{{calendarLabel}}">{{calendarIcon}}</button>
         <button type="button" role="menuitem" data-action="labels-diagram-node" aria-label="{{tagLabel}}" title="{{tagLabel}}">{{tagIcon}}</button>
         <button type="button" role="menuitem" data-action="diagram-layout" aria-label="{{branchLabel}}" title="{{branchLabel}}">{{branchIcon}}</button>
-        <button type="button" role="menuitem" disabled aria-label="{{resizeLabel}}" title="{{resizeLabel}}">{{resizeIcon}}</button>
+        <button type="button" role="menuitem" data-action="web-link-diagram-node" aria-haspopup="dialog" aria-label="{{webLabel}}" title="{{webLabel}}">{{webIcon}}</button>
       </div>
       <div class="diagram-checkbox-menu" id="diagram-checkbox-menu{{suffix}}" role="group" aria-label="{{checkboxLabel}}" hidden>
         <fieldset class="diagram-checkbox-scope">

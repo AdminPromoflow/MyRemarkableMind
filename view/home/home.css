@@ -323,6 +323,22 @@ body[data-theme='dark'] .home-section.is-featured .home-section-open { color: #2
 }
 
 .diagram-node-body { position: relative; }
+
+.diagram-node-name { position: relative; width: 100%; min-width: 0; }
+.diagram-node-name.has-web-link { padding-right: 22px; }
+.diagram-root:not(.is-editing) .has-web-link textarea { visibility: hidden; }
+.diagram-node-web-link {
+  position: absolute; inset: 0; padding-right: 22px; display: flex;
+  align-items: center; justify-content: center; color: var(--diagram-web-link-color, #1765c1);
+  font-size: 1rem; line-height: 1.5; text-align: center; text-decoration: none;
+  cursor: pointer;
+}
+.diagram-node-web-link:visited { color: var(--diagram-web-link-color, #1765c1); }
+.diagram-node-web-link > span { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diagram-node-web-link > .icon { position: absolute; right: 0; top: calc(50% - 8px); width: 16px; height: 16px; }
+.diagram-node-web-link:hover > span { text-decoration: underline; }
+.diagram-node-web-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+.diagram-root.is-editing .diagram-node-web-link { display: none; }
 .diagram-topic-links { position: absolute; right: 0; bottom: -11px; display: flex; gap: 3px; z-index: 1; }
 .diagram-topic-link { position: relative; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: var(--surface); color: var(--purple-dark); cursor: pointer; }
 .diagram-link-direction { font: 600 14px/1 system-ui, sans-serif; pointer-events: none; }

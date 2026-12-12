@@ -5,7 +5,7 @@ class HomePage extends PageController {
     super(['create-diagram', 'retry-diagram', 'toggle-diagram-menu', 'toggle-diagram-branch', 'diagram-layout', 'diagram-colors', 'add-diagram-child', 'add-diagram-sibling',
       'diagram-checkbox-menu', 'diagram-checkbox-state', 'toggle-diagram-picker', 'select-diagram',
       'copy-diagram-node', 'cut-diagram-node', 'paste-diagram-node', 'delete-diagram-node', 'image-diagram-node', 'labels-diagram-node',
-      'schedule-diagram-node', 'link-diagram-node', 'open-diagram-link', 'open-diagram-task', 'open-diagram-return', 'choose-diagram-return', 'diagram-link-ancestor', 'diagram-link-child',
+      'schedule-diagram-node', 'web-link-diagram-node', 'link-diagram-node', 'open-diagram-link', 'open-diagram-task', 'open-diagram-return', 'choose-diagram-return', 'diagram-link-ancestor', 'diagram-link-child',
       'diagram-link-branch', 'diagram-link-menu', 'diagram-link-order']);
     this.nodeTools = new DiagramNodeTools(this);
     this.links = new DiagramLinks(this);
@@ -49,7 +49,7 @@ class HomePage extends PageController {
       if (this.connectionTool.click(event)) return;
       const node = event.target.closest?.('.diagram-node');
       if (node) {
-        if (event.target.closest?.('.diagram-task-checkbox')) return;
+        if (event.target.closest?.('.diagram-task-checkbox') || event.target.closest?.('.diagram-node-web-link')) return;
         this.menuOpen = false;
         this.selectNode(this.keyFor(node));
         if (!this.editing) node.focus({ preventScroll: true });
@@ -66,7 +66,7 @@ class HomePage extends PageController {
         this.beginTitleEditing();
         return;
       }
-      if (!event.target.closest?.('.diagram-node') || event.target.closest?.('.diagram-task-checkbox') || this.editing) return;
+      if (!event.target.closest?.('.diagram-node') || event.target.closest?.('.diagram-task-checkbox') || event.target.closest?.('.diagram-node-web-link') || this.editing) return;
       event.preventDefault();
       this.selectNode(this.keyFor(event.target));
       this.beginEditing();
@@ -492,7 +492,7 @@ class HomePage extends PageController {
 
   nodeContent(node) {
     const options = ['copy', 'cut', 'paste', 'trash', 'image', 'format',
-      'link', 'checkbox', 'calendar', 'tag', 'branch', 'resize'];
+      'link', 'checkbox', 'calendar', 'tag', 'branch', 'web'];
     const menuFields = Object.fromEntries(options.flatMap((name) => [
       [`${name}Label`, esc(t(`diagram_option_${name}`))],
       [`${name}Icon`, icon(name)],
@@ -500,6 +500,8 @@ class HomePage extends PageController {
     return renderTemplate('diagram-node', {
       ...menuFields,
       ...this.nodeTools.content(node),
+      webLink: this.nodeTools.webLink(node),
+      webLinkClass: DiagramNodeTools.webUrl(node.web_url) ? 'has-web-link' : '',
       topicLink: this.links.badge(node),
       colorStyle: this.colors.css(node),
       branchToggle: this.branchToggleContent(node),
@@ -733,6 +735,7 @@ class HomePage extends PageController {
       image: node.image ?? null,
       labels: node.labels || [],
       link: node.link || null,
+      web_url: node.web_url || null,
     })).sort((a, b) => a.id.localeCompare(b.id)));
   }
 
@@ -774,6 +777,11 @@ class HomePage extends PageController {
       const root = this.element('root', item.id);
       const node = this.element('node', item.id);
       const input = this.element('name', item.id);
+      const webLink = this.element('web-link', item.id);
+      if (webLink) {
+        webLink.querySelector('span').textContent = item.text;
+        webLink.setAttribute('aria-label', t('diagram_web_link_open', { name: item.text }));
+      }
       const controls = this.element('controls', item.id);
       const menu = this.element('menu', item.id);
       const more = this.element('more', item.id);
@@ -812,9 +820,9 @@ class HomePage extends PageController {
       widthHandle?.setAttribute('aria-valuenow', String(this.nodeWidth(item)));
       if (node) {
         node.tabIndex = editing ? -1 : 0;
-        node.setAttribute('role', editing || checkboxState !== null ? 'group' : 'button');
+        node.setAttribute('role', editing || checkboxState !== null || webLink ? 'group' : 'button');
         node.setAttribute('aria-label', `${t('diagram_name')}: ${item.text}`);
-        if (editing || checkboxState !== null) node.removeAttribute('aria-pressed');
+        if (editing || checkboxState !== null || webLink) node.removeAttribute('aria-pressed');
         else node.setAttribute('aria-pressed', String(selected));
       }
       if (input) {
@@ -1208,7 +1216,7 @@ class HomePage extends PageController {
     document.addEventListener('pointerdown', (event) => {
       this.suppressNodeClick = false;
       const box = event.target.closest?.('.diagram-node');
-      if (event.target.closest?.('.diagram-task-checkbox')) return;
+      if (event.target.closest?.('.diagram-task-checkbox') || event.target.closest?.('.diagram-node-web-link')) return;
       const root = box?.closest('.diagram-root');
       if (event.button !== 0 || event.isPrimary === false || !root || this.editing || this.resizing ||
           this.layoutOpen || this.viewport.isInteracting() || !this.mindspace.can('edit')) return;
@@ -1372,6 +1380,7 @@ class HomePage extends PageController {
     if (action === 'image-diagram-node') return this.nodeTools.openImage();
     if (action === 'labels-diagram-node') return this.nodeTools.openLabels();
     if (action === 'link-diagram-node') return this.links.open();
+    if (action === 'web-link-diagram-node') return this.nodeTools.openWebLink();
     if (action === 'open-diagram-task') return this.links.followTask(this.ensureTree().find(node => node.id === this.selectedKey), Number(button.dataset.taskId));
     if (action === 'open-diagram-link') return this.links.follow(this.ensureTree().find(node => node.id === this.selectedKey)?.link);
     if (action === 'choose-diagram-return') return this.links.chooseReturn(this.ensureTree().find(node => node.id === this.selectedKey));
@@ -1489,6 +1498,10 @@ class HomePage extends PageController {
   async persist() {
     clearTimeout(this.timer);
     const nodes = this.snapshot();
+    // History from before a link was added has no field. Send an explicit
+    // removal, since the API preserves omitted fields for older clients.
+    const linked = new Set((this.active?.nodes || []).filter(node => node.web_url).map(node => node.id));
+    for (const node of nodes) if (linked.has(node.id) && node.web_url === undefined) node.web_url = null;
     const name = this.titleName();
     this.diagramTitle = name;
     if (this.saving || (!this.active && !this.draft)) return;

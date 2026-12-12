@@ -29,6 +29,8 @@ class AjaxRequest {
       response = await fetch(`controller/${module}/index.php?${query}`, {
         method: body === null ? 'GET' : 'POST',
         credentials: 'same-origin',
+        // Refreshes after a write must bypass cached data and cached hosting errors.
+        cache: 'no-store',
         headers:
           { ...sessionActivity.headers(), ...(body === null ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': S.csrf }) },
         body: body === null ? undefined : JSON.stringify(body),

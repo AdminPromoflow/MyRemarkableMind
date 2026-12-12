@@ -29,6 +29,64 @@ class DiagramNodeTools {
     try { sessionStorage.removeItem('diagram-clipboard'); } catch { /* Storage may be unavailable. */ }
   }
 
+  static webUrl(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    if (!text || /[\s\\\u0000-\u001f\u007f]/.test(text)) return null;
+    try {
+      const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+      return ['http:', 'https:'].includes(url.protocol) && url.hostname && !url.username && !url.password && url.href.length <= 2048 ? url.href : null;
+    } catch { return null; }
+  }
+
+  webLink(node) {
+    const url = DiagramNodeTools.webUrl(node.web_url);
+    return url ? `<a id="diagram-web-link${node.id === 'root' ? '' : `-${esc(node.id)}`}" class="diagram-node-web-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" draggable="false"
+      aria-label="${esc(t('diagram_web_link_open', { name: node.text }))}" title="${esc(`${t('diagram_web_link_hint')}\n${url}`)}">
+      <span>${esc(node.text)}</span>${icon('web')}</a>` : '';
+  }
+
+  openWebLink() {
+    const home = this.home, key = home.selectedKey, generation = home.generation;
+    if (!home.mindspace.can('edit')) return;
+    home.commitName();
+    const node = home.ensureTree().find(item => item.id === key);
+    if (!node) return;
+    home.menuOpen = false;
+    home.syncNodeState();
+    openModal('diagram_option_web', `<form id="diagram-web-link-form">
+      <label class="field"><span>${esc(t('diagram_web_link_name'))}</span><textarea name="name" rows="2" maxlength="120" required>${esc(node.text)}</textarea></label>
+      <label class="field"><span>${esc(t('diagram_web_link_url'))}</span><input name="url" type="text" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="none" maxlength="2048" placeholder="https://example.com" value="${esc(node.web_url || '')}" required aria-describedby="diagram-web-link-hint"></label>
+      <p class="muted" id="diagram-web-link-hint">${esc(t('diagram_web_link_hint'))}</p>
+      ${formFooter('accept', node.web_url ? `<button type="button" class="btn danger" id="diagram-web-link-remove">${esc(t('diagram_web_link_remove'))}</button>` : '')}</form>`);
+    const form = document.getElementById('diagram-web-link-form');
+    const valid = () => generation === home.generation && home.nodes.includes(node) && form.isConnected && home.mindspace.can('edit');
+    const apply = async (url, name = node.text) => {
+      if (!valid()) return;
+      node.web_url = url;
+      node.text = name;
+      if (home.selectedKey === key) home.name = name;
+      home.editing = false;
+      home.selected = true;
+      closeModal();
+      home.drawStage();
+      home.element('node', key)?.focus({ preventScroll: true });
+      await home.save();
+    };
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const name = home.normalizedName(form.elements.name.value), url = DiagramNodeTools.webUrl(form.elements.url.value);
+      if (!name.trim()) { form.elements.name.focus(); return; }
+      if (!url) {
+        form.querySelector('.form-error').textContent = t('diagram_web_link_invalid');
+        form.elements.url.focus();
+        return;
+      }
+      void apply(url, name);
+    });
+    form.querySelector('#diagram-web-link-remove')?.addEventListener('click', () => { void apply(null); });
+  }
+
   async copy(cut = false) {
     const home = this.home;
     home.commitName();

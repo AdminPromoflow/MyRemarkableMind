@@ -59,5 +59,32 @@ def run(owner, other, guest, check):
     check(result['nodes'][0]['text'] == edited[0]['text'], 'A removed link destination does not block unrelated edits')
     cleared = save(None)
     check(not cleared['nodes'][0].get('link') and not current()['nodes'][0].get('link'), 'Removing a link persists without deleting either topic')
+
+    def save_web(url, expected=200):
+        fresh = current()
+        nodes = copy.deepcopy(fresh['nodes'])
+        nodes[0]['web_url'] = url
+        nodes[0]['text'] = 'Website name\nSecond line'
+        return owner.request('saveDiagram', dict(id=fresh['id'], version=fresh['version'], name=fresh['name'], nodes=nodes), expected, module='diagrams')
+
+    saved = save_web('https://example.com/docs?q=ideas&lang=es#topic')
+    check(current() == saved and saved['nodes'][0]['text'] == 'Website name\nSecond line', 'Web destinations and their displayed names persist together')
+    saved = save(same)
+    check(saved['nodes'][0]['web_url'] == 'https://example.com/docs?q=ideas&lang=es#topic' and saved['nodes'][0]['link'] == same, 'Web and internal destinations coexist independently')
+    legacy = copy.deepcopy(saved['nodes'])
+    legacy[0].pop('web_url')
+    saved = owner.request('saveDiagram', dict(id=saved['id'], version=saved['version'], name=saved['name'], nodes=legacy), module='diagrams')
+    check(saved['nodes'][0]['web_url'].startswith('https://example.com/'), 'Older clients omitting web_url preserve the saved website')
+    before = current()
+    for invalid in ['javascript:alert(1)', 'data:text/html,test', 'file:///tmp/test', 'ftp://example.com',
+                    '//example.com', '/relative', 'https://', 'https://user:secret@example.com',
+                    'https://example.com/\nheader', 'https://example.com/' + 'x' * 2048, '', True, 42, [], {}]:
+        save_web(invalid, 422)
+        assert current() == before
+    check(True, 'Invalid web destinations are rejected atomically, including executable protocols and credentials')
+    saved = save_web('http://example.com/updated')
+    check(current()['nodes'][0]['web_url'] == 'http://example.com/updated', 'Changing only the destination supports HTTP websites')
+    saved = save_web(None)
+    check(not current()['nodes'][0].get('web_url') and saved['nodes'][0]['link'] == same and saved['nodes'][0]['text'] == 'Website name\nSecond line', 'Removing the website preserves the displayed text and internal link')
     for client, diagram in [(owner, current()), (other, private)]:
         client.request('deleteDiagram', dict(id=diagram['id'], version=diagram['version']), module='diagrams')

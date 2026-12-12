@@ -84,6 +84,7 @@ const ICONS = {
   camera: 'M3 7h4l2-3h6l2 3h4v14H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
   format: 'M3 5V3h3M10 3h4M18 3h3v2M21 9v6M21 19v2h-3M14 21h-4M6 21H3v-2M3 15V9M8 17l4-10 4 10M10 13h4',
   link: 'M10 14a5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 7l-2 2M14 10a5 5 0 0 1 0 7l-3 3a5 5 0 0 1-7-7l2-2',
+  web: 'M14 3h7v7M21 3l-9 9M10 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6',
   checkbox: 'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM7 12l3 4 7-8',
   tag: 'M10 3h10v18H10L2 15V9z',
   branch: 'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3M12 6v12M12 6h3M12 18h3',

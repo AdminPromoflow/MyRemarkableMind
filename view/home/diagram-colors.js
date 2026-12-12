@@ -51,7 +51,9 @@ class DiagramColors {
   node(node) { return DiagramColors.color(this.home.ensureTree(),node,this.home.colorTheme,this.home.diagramColor); }
   css(node) {
     const paint=this.node(node);
-    return paint ? `--diagram-node-bg:${paint.fill};--diagram-node-border:${paint.border};--diagram-node-text:${paint.text}` : '';
+    if (!paint) return '';
+    const web = ['#1765c1', '#092c73', '#d4e9ff'].find(color => DiagramColors.contrast(color, paint.fill) >= 4.5);
+    return `--diagram-node-bg:${paint.fill};--diagram-node-border:${paint.border};--diagram-node-text:${paint.text};--diagram-web-link-color:${web}`;
   }
   line(edge) {
     const nodes=this.home.ensureTree(), to=nodes.find(node=>node.id===edge.to), from=nodes.find(node=>node.id===edge.from);

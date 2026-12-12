@@ -40,6 +40,8 @@ const base=process.env.FINANCE_TEST_URL || 'http://127.0.0.1:8783';
     assert.equal(new URL(page.url()).searchParams.has('cell'),false);
     await page.locator('.ms-linked-from [data-action=ms-link-return]').click();
     await page.waitForURL(url=>url.searchParams.get('diagram')===String(diagram.id));
+    await page.locator(`#diagram-root-${child}`).waitFor();
+    await page.evaluate(id=>pageControllers.home.links.focus(id),child);
     await page.locator(`#diagram-root-${child} [data-action=open-diagram-link]`).click();
     await page.waitForURL(url=>url.searchParams.get('item')===String(sheet.id) && url.searchParams.get('cell')==='B3');
     const cell=page.locator('[data-ms-cell=B3]');
