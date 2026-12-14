@@ -77,6 +77,8 @@ body.planner-is-dragging, body.planner-is-dragging * { cursor:grabbing !importan
 .planner-note-schedule:hover, .planner-note-schedule:focus-within { z-index:6; }
 .planner-note-time { display:block; min-width:3.2em; height:var(--note-rule); padding:0; text-align:right; line-height:var(--note-rule); font-size:inherit; font-weight:400; font-variant-numeric:tabular-nums; color:#85877f; white-space:nowrap; cursor:help; }
 .planner-note-time .icon { width:12px; height:12px; vertical-align:middle; }
+.planner-unfinished-indicator { display:inline-flex; align-items:center; color:#B77943; vertical-align:middle; }
+.planner-note-time .planner-unfinished-indicator .icon { width:14px; height:14px; }
 .planner-note-time:focus-visible { outline:1px solid #85877f; outline-offset:3px; border-radius:3px; }
 .planner-note-schedule-tooltip { position:absolute; right:0; bottom:100%; width:max-content; max-width:min(260px,68cqw); padding:8px 10px; border:1px solid #e7e8e2; border-radius:7px; background:#fffffe; color:#61665a; box-shadow:0 4px 16px #30382818; text-align:left; font-size:11px; font-weight:400; line-height:1.5; visibility:hidden; opacity:0; pointer-events:none; }
 .planner-note-schedule-tooltip > span { display:grid; grid-template-columns:auto 1fr; gap:8px; }

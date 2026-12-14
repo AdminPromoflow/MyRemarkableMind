@@ -8,7 +8,7 @@ function fixture(storage=new Map()) {
     localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
     document:{addEventListener(){},querySelector(){return null;}}});
   vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\n'+fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+
-    '\nthis.api={S,CalendarPage,plannerUnfinishedEntries,plannerNoteEntries,plannerEntryKey,plannerNoteRow,plannerNotePages,plannerCategoryFilters,plannerCategoryKey,plannerEntries,plannerPendingEntries,restorePlannerCategorySelection};',context);
+    '\nthis.api={S,CalendarPage,plannerUnfinishedEntries,plannerNoteEntries,plannerEntryKey,plannerNoteRow,plannerNotePages,plannerCategoryFilters,plannerCategoryKey,plannerEntryCategory,plannerEntries,plannerPendingEntries,restorePlannerCategorySelection};',context);
   const {S}=context.api;
   S.user={id:1}; S.view='calendar'; S.date='2026-12-02';
   const task=(id,name,date,extra={})=>({id,name,start_date:date,recurrence:'once',category_id:1,...extra});
@@ -34,19 +34,59 @@ test('Sin terminar gathers all past unfinished tasks, excluding habits, Pendings
   assert.deepEqual(Array.from(entries,e=>e.id),[81,4,1,2]);
   assert.equal(new Set(entries.map(f.plannerEntryKey)).size,entries.length);
   assert.match(f.plannerCategoryFilters(),/data-category="unfinished"/);
-  assert.equal(f.plannerCategoryKey(entries.at(-1)),'unfinished');
+  assert.equal(f.plannerCategoryKey(entries.at(-1)),'none');
+  assert.equal(f.plannerCategoryKey(entries.at(-2)),'1');
 });
 
-test('unfinished selection is independent of original categories and survives reload',async()=>{
+test('unfinished tasks remain visible through either selected category without duplicate rows, including after reload',async()=>{
   const storage=new Map(),f=fixture(storage),page=new f.CalendarPage();
   await page.handleAction('planner-filter-category',{dataset:{category:'1'}});
   assert.deepEqual(Array.from(f.plannerNoteEntries(f.S.date),e=>e.id),[1,2]);
   await page.handleAction('planner-filter-category',{dataset:{category:'unfinished'}});
+  assert.deepEqual(Array.from(f.plannerNoteEntries(f.S.date),e=>e.id),[2],'uncategorized backlog stays in No category');
+  await page.handleAction('planner-filter-category',{dataset:{category:'none'}});
   assert.equal(f.plannerNoteEntries(f.S.date).length,0);
   const reloaded=fixture(storage);reloaded.restorePlannerCategorySelection();
   assert.equal(reloaded.plannerNoteEntries(reloaded.S.date).length,0);
-  await new reloaded.CalendarPage().handleAction('planner-filter-category',{dataset:{category:'unfinished'}});
+  const reloadedPage=new reloaded.CalendarPage();
+  await reloadedPage.handleAction('planner-filter-category',{dataset:{category:'unfinished'}});
   assert.deepEqual(Array.from(reloaded.plannerNoteEntries(reloaded.S.date),e=>e.id),[1,2]);
+  await reloadedPage.handleAction('planner-filter-category',{dataset:{category:'1'}});
+  assert.deepEqual(Array.from(reloaded.plannerNoteEntries(reloaded.S.date),e=>e.id),[81,4,1,2]);
+  await reloadedPage.handleAction('planner-filter-category',{dataset:{category:'unfinished'}});
+  assert.deepEqual(Array.from(reloaded.plannerNoteEntries(reloaded.S.date),e=>e.id),[81,4,1],'original category includes its overdue task');
+});
+
+test('a category with only overdue activities is added to today and keeps its original name and flag color',()=>{
+  const f=fixture();
+  f.S.data.category_catalog=[{id:2,name:'Trabajo',color:'#498FB5'}];
+  f.S.data.calendar.tasks[0].category_id=2;
+  const before=JSON.stringify(f.S.data);
+  const filters=f.plannerCategoryFilters(),entry=f.plannerUnfinishedEntries().find(e=>e.id===1);
+  assert.equal((filters.match(/data-category="2"/g)||[]).length,1);
+  assert.match(filters,/title="Trabajo"/);
+  assert.equal(f.plannerEntryCategory(entry).name,'Trabajo');
+  assert.equal(f.plannerEntryCategory(entry).color,f.plannerEntryCategory(f.S.data.calendar.tasks[0]).color);
+  f.S.plannerHiddenCategories=['1','none','unfinished'];
+  assert.deepEqual(Array.from(f.plannerNoteEntries(f.S.date),e=>e.id),[1]);
+  assert.equal(JSON.stringify(f.S.data),before,'showing an overdue category does not create or reschedule stored activities');
+  f.S.data.calendar.tasks.push(f.task(7,'New work',f.S.date,{category_id:2}));
+  assert.deepEqual(Array.from(f.plannerNoteEntries(f.S.date),e=>e.id),[7,1]);
+  assert.equal((f.plannerCategoryFilters().match(/data-category="2"/g)||[]).length,1);
+});
+
+test('only carried activities display an accessible unfinished clock alongside their original category and date',()=>{
+  const f=fixture(),entry=f.plannerUnfinishedEntries().find(e=>e.id===1);
+  for (const measure of [false,true]) {
+    const html=f.plannerNoteRow(entry,f.S.date,1,measure);
+    assert.match(html,/class="planner-unfinished-indicator" role="img" aria-label="planner_unfinished" title="planner_unfinished"><svg/);
+    assert.match(html,/2000/);
+  }
+  const html=f.plannerNoteRow(entry,f.S.date);
+  assert.match(html,/id="planner-category-task-1-2000-01-01">Casa<\/span>/);
+  assert.match(html,/aria-label="planner_unfinished\. planner_schedule_details"/);
+  for (const current of f.plannerEntries(f.S.date)) assert.doesNotMatch(f.plannerNoteRow(current,f.S.date),/planner-unfinished-indicator/);
+  for (const historical of f.plannerEntries('2000-01-01')) assert.doesNotMatch(f.plannerNoteRow(historical,'2000-01-01'),/planner-unfinished-indicator/);
 });
 
 test('past and future sheets retain their own entries while Today collects the backlog',()=>{
@@ -94,6 +134,10 @@ test('completing a carried task uses its original date and removes it after refr
     await page.handleAction('planner-complete',{dataset:{date},isConnected:true},id);
     assert.ok(!f.plannerUnfinishedEntries().some(e=>e.id===id && e.unfinished_date===date));
     assert.equal(f.plannerEntries(date).find(e=>e.kind==='task'&&e.id===id).completed,true);
+    for (const hidden of [['unfinished'],['1','none'],[]]) {
+      f.S.plannerHiddenCategories=hidden;
+      assert.ok(!f.plannerNoteEntries(f.S.date).some(e=>e.id===id && e.unfinished_date===date),'completion removes the occurrence from both filters');
+    }
   }
   assert.deepEqual(sent.map(({action,id,date,completed})=>[action,id,date,completed]),[
     ['completeCalendarTask',1,'2000-01-01',true],['completeCalendarTask',9,'2026-11-30',true]

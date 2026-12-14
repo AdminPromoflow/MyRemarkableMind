@@ -407,7 +407,6 @@ function plannerCategoryColors() {
 }
 
 function plannerEntryCategory(entry) {
-  if (entry.unfinished_date) return {name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR};
   const category = [...(S.data.categories || []),...(S.data.category_catalog || [])].find(item => Number(item.id) === Number(entry.category_id));
   // Shared habits carry their category name and color even outside the personal catalog.
   return {
@@ -421,7 +420,6 @@ function plannerEntryColor(entry) {
 }
 
 function plannerCategoryKey(entry) {
-  if (entry.unfinished_date) return PLANNER_UNFINISHED_CATEGORY;
   return entry.category_id ? String(Number(entry.category_id)) : 'none';
 }
 
@@ -455,7 +453,9 @@ function plannerFilterCategories() {
 }
 
 function plannerNoteEntries(date) {
-  return plannerSheetEntries(date).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry)));
+  // An overdue occurrence belongs to both filters, but occupies only one row.
+  return plannerSheetEntries(date).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry))
+    || (entry.unfinished_date && !S.plannerHiddenCategories.includes(PLANNER_UNFINISHED_CATEGORY)));
 }
 
 function plannerFlagIcon() {
@@ -465,7 +465,7 @@ function plannerFlagIcon() {
 function plannerCategoryFilters() {
   const categories = plannerFilterCategories();
   const arrow = direction => `<button type="button" class="planner-category-scroll" data-action="planner-categories-${direction}" aria-label="${esc(t(`planner_categories_${direction}`))}" aria-controls="planner-category-filters" hidden disabled>${icon('chevron',direction === 'left' ? 'flip' : '')}</button>`;
-  return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" title="${esc(category.name)}">${plannerFlagIcon()}<span>${esc(category.name)}</span></button>`).join('')}</div>${arrow('right')}</div>`;
+  return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" title="${esc(category.name)}">${category.key === PLANNER_UNFINISHED_CATEGORY ? icon('clock') : plannerFlagIcon()}<span>${esc(category.name)}</span></button>`).join('')}</div>${arrow('right')}</div>`;
 }
 
 function plannerDiagramSource(entry, diagrams = S.data.diagrams || []) {
@@ -520,13 +520,14 @@ function plannerNoteTurn(date, page, pageCount, direction) {
 function plannerNoteSchedule(entry, measure = false) {
   const start = entry.scheduled_time?.slice(0,5) || '', end = entry.end_time?.slice(0,5) || '';
   const hours = start && end ? `${start}–${end}` : start || (end ? `→ ${end}` : '');
-  const summary = entry.unfinished_date ? esc(fmt(entry.unfinished_date,{day:'numeric',month:'short',year:'numeric'})) : hours ? esc(hours) : icon('clock');
+  const unfinished = entry.unfinished_date ? t('planner_unfinished') : '';
+  const summary = unfinished ? `<span class="planner-unfinished-indicator" role="img" aria-label="${esc(unfinished)}" title="${esc(unfinished)}">${icon('clock')}</span> ${esc(fmt(entry.unfinished_date,{day:'numeric',month:'short',year:'numeric'}))}` : hours ? esc(hours) : icon('clock');
   if (measure) return `<span class="planner-note-schedule"><span class="planner-note-time">${summary}</span></span>`;
   const tooltipId = `planner-schedule-${plannerEntryKey(entry).replaceAll(':','-')}`;
   const detail = (date,time) => [date ? fmt(date,{day:'numeric',month:'short',year:'numeric'}) : t('planner_no_date'),time || t('planner_untimed')].join(' · ');
   const finish = entry.end_date || end ? detail(entry.end_date,end) : t('planner_no_end');
   return `<span class="planner-note-schedule">
-    <button type="button" class="planner-note-time" data-action="planner-schedule-details" aria-label="${esc(t('planner_schedule_details',{name:entry.name}))}" aria-describedby="${tooltipId}">${summary}</button>
+    <button type="button" class="planner-note-time" data-action="planner-schedule-details" aria-label="${esc((unfinished ? unfinished + '. ' : '') + t('planner_schedule_details',{name:entry.name}))}" aria-describedby="${tooltipId}">${summary}</button>
     <span class="planner-note-schedule-tooltip" role="tooltip" id="${tooltipId}"><span><strong>${esc(t('planner_start'))}</strong><span>${esc(detail(entry.unfinished_date || entry.start_date,start))}</span></span><span><strong>${esc(t('planner_finish'))}</strong><span>${esc(finish)}</span></span></span>
   </span>`;
 }

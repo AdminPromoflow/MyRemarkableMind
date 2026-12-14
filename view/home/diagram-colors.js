@@ -33,19 +33,25 @@ class DiagramColors {
     return {fill, text:luminance>.33 ? '#343044' : luminance>.179 ? '#000000' : '#ffffff',
       border:'#'+rgb.map(value=>Math.round(luminance>.179 ? value*.58 : value+(255-value)*.4).toString(16).padStart(2,'0')).join('')};
   }
+  static lighten(color, levels) {
+    // Blend each level 20% closer to white while preserving the branch hue.
+    const remaining = .8 ** levels;
+    return '#'+color.match(/[\da-f]{2}/gi).map(value=>Math.round(255-(255-parseInt(value,16))*remaining).toString(16).padStart(2,'0')).join('');
+  }
   static color(nodes, node, themeId, diagramColor = null) {
     if (this.valid(diagramColor)) return this.paint(diagramColor);
     if (!node) return null;
     const theme = this.theme(themeId), byId = new Map(nodes.map(item=>[item.id,item]));
     if (node.parent_id === null) return this.paint(theme.root);
-    let branch = node;
+    let branch = node, levels = 0;
     const visited = new Set();
     while (byId.get(branch.parent_id)?.parent_id != null && !visited.has(branch.id)) {
-      visited.add(branch.id); branch = byId.get(branch.parent_id);
+      visited.add(branch.id); branch = byId.get(branch.parent_id); levels++;
     }
     const branches = nodes.filter(item=>item.parent_id !== null && byId.get(item.parent_id)?.parent_id === null);
     const index = Math.max(0,branches.findIndex(item=>item.id===branch.id));
-    return this.paint(theme.colors[index % theme.colors.length]);
+    const color = theme.colors[index % theme.colors.length];
+    return this.paint(theme.id === 'rainbow' ? this.lighten(color, levels) : color);
   }
   constructor(home) { this.home=home; this.dialog=null; }
   node(node) { return DiagramColors.color(this.home.ensureTree(),node,this.home.colorTheme,this.home.diagramColor); }

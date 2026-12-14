@@ -65,6 +65,62 @@ test('color changes reject invalid values and read-only access, and reset return
   assert.match(home.colors.css(home.nodes[0]),/--diagram-node-bg:#e8dff1/);assert.equal(home.colors.background(),'#fcfaf7');
 });
 
+test('pastel rainbow keeps each branch hue and grows lighter through successive levels',()=>{
+  const {home}=savedEditor(), Colors=home.colors.constructor;
+  home.colorTheme='rainbow';
+  home.nodes=[{id:'root',parent_id:null}];
+  const original=Colors.theme('rainbow');
+  original.colors.forEach((color,index)=>{
+    let parent='root', previous=color;
+    for(let level=0;level<8;level++) {
+      const node={id:`branch-${index}-${level}`,parent_id:parent};
+      home.nodes.push(node);
+      const paint=home.colors.node(node);
+      if(level===0)assert.equal(paint.fill,color);
+      else assert.ok(Colors.luminance(paint.fill)>Colors.luminance(previous),'every deeper level is lighter');
+      const rgb=value=>value.match(/[\da-f]{2}/gi).map(channel=>parseInt(channel,16));
+      const base=rgb(color), actual=rgb(paint.fill);
+      const strength=(255-actual[base.indexOf(Math.min(...base))])/(255-Math.min(...base));
+      actual.forEach((channel,i)=>assert.ok(Math.abs(channel-(255-(255-base[i])*strength))<=1,'the shade stays on its branch color-to-white gradient'));
+      assert.ok(Colors.contrast(paint.text,paint.fill)>=4.5,'text remains readable');
+      assert.ok(Colors.contrast(home.colors.line({from:parent,to:node.id}),home.colors.background())>=3,'connectors remain visible');
+      previous=paint.fill;parent=node.id;
+    }
+  });
+  assert.equal(home.colors.node(home.nodes[0]).fill,original.root);
+  const sibling={id:'sibling',parent_id:'branch-0-0'};home.nodes.push(sibling);
+  assert.equal(home.colors.node(sibling).fill,home.colors.node(home.nodes[2]).fill,'siblings share their level shade');
+  home.diagramColor='#d06b72';
+  assert.ok(home.nodes.every(node=>home.colors.node(node).fill==='#d06b72'),'a custom diagram color still overrides the palette');
+});
+
+test('rainbow shades follow hierarchy changes and hidden ancestors without mutating saved nodes',()=>{
+  const {home}=savedEditor();home.colorTheme='rainbow';
+  const root={id:'root',parent_id:null},a={id:'a',parent_id:'root'},b={id:'b',parent_id:'root'},child={id:'child',parent_id:'a'},grandchild={id:'grandchild',parent_id:'child'};
+  home.nodes=[root,a,b,child,grandchild];
+  const before=JSON.stringify(home.nodes),shade=home.colors.node(grandchild).fill;
+  home.collapsedNodes.add('a');
+  assert.equal(home.colors.node(grandchild).fill,shade);
+  assert.equal(JSON.stringify(home.nodes),before,'shades are computed, not stored in the tree');
+  child.parent_id='b';
+  assert.notEqual(home.colors.node(grandchild).fill,shade,'moving a subtree adopts its new branch hue');
+  grandchild.parent_id='b';
+  assert.equal(home.colors.node(grandchild).fill,home.colors.node(child).fill,'moving up recomputes the lighter level');
+  assert.match(JSON.parse(home.nodeContent(grandchild)).colorStyle,new RegExp(`--diagram-node-bg:${home.colors.node(grandchild).fill}`));
+});
+
+test('saved rainbow diagrams retain their depth shades after reload and undo',async()=>{
+  const {home,state}=savedEditor();
+  home.nodes.push({id:'a',parent_id:'root',text:'Branch'},{id:'child',parent_id:'a',text:'Child'},{id:'grandchild',parent_id:'child',text:'Grandchild'});
+  home.makeRequest=async(action,data)=>({...JSON.parse(JSON.stringify(data)),version:data.version+1});
+  await home.colors.apply({theme:'rainbow'});
+  const shades=Array.from(home.nodes,node=>home.colors.node(node).fill);
+  const restored=editor({draft:false,state:JSON.parse(JSON.stringify(state))});restored.home.render();
+  assert.deepEqual(Array.from(restored.home.nodes,node=>restored.home.colors.node(node).fill),shades);
+  await home.colors.apply({theme:'pastel'});await home.history.undo();
+  assert.deepEqual(Array.from(home.nodes,node=>home.colors.node(node).fill),shades);
+});
+
 test('branch toggles hide all descendants and their connections without editing the saved tree', () => {
   const {home,state} = savedEditor();
   home.nodes = [
