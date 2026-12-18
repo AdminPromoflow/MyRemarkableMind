@@ -141,6 +141,11 @@ function categoryName(c) {
   return c.translation_key ? t(c.translation_key) : c.name;
 }
 
+function activityCategoryKeys(entry) {
+  if (entry.category_ids?.length) return entry.category_ids.map(String);
+  return [entry.category_id ? String(entry.category_id) : 'none'];
+}
+
 function habitCategory(h) {
   return h.category_key ? t(h.category_key) : h.category_name;
 }

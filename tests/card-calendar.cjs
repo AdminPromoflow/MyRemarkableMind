@@ -55,11 +55,14 @@ test('a shared board schedules a personal activity without claiming the other ow
 
 test('board category defaults use its own folder and parent folder',()=>{
   const context=vm.createContext({document:{addEventListener(){}}});
+  vm.runInContext(fs.readFileSync('view/home/diagram-links.js','utf8')+'\n'+fs.readFileSync('view/calendar/task-pickers.js','utf8'),context);
   vm.runInContext(fs.readFileSync('view/global/ui.js','utf8') + '\n' + fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+`
     S.data={categories:[],category_catalog:[],mindspace:{spaces:[{id:1,name:'Home'}],items:[
       {id:10,kind:'folder',name:'Projects',mindspace_id:1,parent_id:null},
       {id:11,kind:'kanban',name:'Launch',mindspace_id:1,parent_id:10}]}};
     this.options=plannerCategoryOptions({source_item_id:11});`,context);
-  assert.equal(context.options.selected,'folder:10');
-  assert.deepEqual(Array.from(context.options.groups[1][1],option=>option[0]),['folder:10','space:1']);
+  assert.deepEqual([...context.options.selected],['folder:10']);
+  const space = context.options.nodes.find(node => node.key === 'space:1');
+  assert.equal(space.hint,'planner_parent_folder');
+  assert.equal(space.children[0].hint,'planner_current_folder');
 });

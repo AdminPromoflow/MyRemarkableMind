@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 final class CategoriesModel extends BaseModel
 {
+    private function usedByTask(int $category, ?int $owner = null): bool
+    {
+        $where = $owner === null ? '' : ' AND t.owner_user_id=?';
+        $params = $owner === null ? [$category] : [$category,$owner];
+        if ($this->db->one("SELECT t.id FROM calendar_tasks t WHERE t.category_id=?$where LIMIT 1",$params)) return true;
+        return (new CalendarModel($this->db,$this->user))->selectionsAvailable()
+            && $this->db->one("SELECT t.id FROM calendar_task_extra_categories x JOIN calendar_tasks t ON t.id=x.task_id WHERE x.category_id=?$where LIMIT 1",$params);
+    }
+
     public function joinCategory(array $d): void
     {
         $c = $this->category((int) ($d['id'] ?? 0));
@@ -30,7 +39,7 @@ final class CategoriesModel extends BaseModel
             $this->db->one(
                 'SELECT id FROM habits WHERE owner_user_id=? AND category_id=? LIMIT 1',
                 [$this->uid(), $c['id']],
-            ) || $this->db->one('SELECT id FROM calendar_tasks WHERE owner_user_id=? AND category_id=? LIMIT 1', [$this->uid(),$c['id']])
+            ) || $this->usedByTask((int)$c['id'],$this->uid())
         ) {
             fail('error_category_has_habits');
         }
@@ -95,7 +104,7 @@ final class CategoriesModel extends BaseModel
         }
         if (
             $this->db->one('SELECT id FROM habits WHERE category_id=? LIMIT 1', [$c['id']]) ||
-            $this->db->one('SELECT id FROM calendar_tasks WHERE category_id=? LIMIT 1', [$c['id']]) ||
+            $this->usedByTask((int)$c['id']) ||
             $this->db->one('SELECT id FROM habit_shares WHERE category_id=? LIMIT 1', [$c['id']]) ||
             $this->db->one('SELECT id FROM routines WHERE category_id=? LIMIT 1', [$c['id']]) ||
             $this->db->one('SELECT id FROM habit_templates WHERE category_id=? LIMIT 1', [

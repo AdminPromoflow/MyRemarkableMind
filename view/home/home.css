@@ -378,7 +378,7 @@ body[data-theme='dark'] .home-section.is-featured .home-section-open { color: #2
 .diagram-link-destination-trigger > span { min-width:0; overflow-wrap:anywhere; }
 .diagram-link-destination-trigger > .icon { flex:none; width:20px; height:20px; }
 .diagram-link-destination-trigger[aria-expanded="true"] { border-color:var(--purple); }
-#diagram-link-tree-panel { border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow:hidden; }
+#diagram-link-tree-panel, .activity-picker-panel { border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow:hidden; }
 .diagram-link-tree-actions { display:flex; flex-wrap:wrap; gap:8px 20px; padding:8px 12px; border-bottom:1px solid var(--line); }
 .diagram-link-tree-actions .text-btn { min-height:32px; }
 .diagram-link-tree-actions[hidden] { display:none; }
@@ -395,7 +395,7 @@ body[data-theme='dark'] .home-section.is-featured .home-section-open { color: #2
 .diagram-link-tree .icon { flex:none; width:18px; height:18px; color:var(--purple-dark); }
 .diagram-link-tree-choice small { color:var(--muted); font-size:.7rem; }
 .diagram-link-tree-choice:hover { background:var(--canvas); }
-.diagram-link-tree-choice[aria-pressed="true"] { background:var(--lavender-wash); color:var(--purple-dark); }
+.diagram-link-tree-choice[aria-pressed="true"], .diagram-link-tree-choice:has(input:checked) { background:var(--lavender-wash); color:var(--purple-dark); }
 .diagram-link-tree-leaf { padding-left:28px; }
 .diagram-link-scope { display: flex; flex-wrap: wrap; gap: 12px 24px; border: 0; margin: 16px 0; padding: 0; }
 .diagram-link-scope legend { font-weight: 600; margin-bottom: 8px; }

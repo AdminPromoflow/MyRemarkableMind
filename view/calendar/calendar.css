@@ -41,6 +41,10 @@
 .planner-note-back:hover { background:#f2f3ef; color:#33372d; }
 .planner-note-back .icon { width:16px; height:16px; }
 .planner-note-date, .planner-note-today { right:18%; max-width:51%; padding:6px 0; color:#74786e; font-size:clamp(9px,1.9cqw,12px); font-variant-numeric:tabular-nums; }
+@container (max-width:400px) {
+  .planner-note-date { top:3%; }
+  .planner-note[data-mode="note"] .planner-note-title { font-size:10cqw; }
+}
 .planner-note-lines, .planner-note-measure { position:absolute; top:21.54%; left:10.4%; right:10.2%; height:63.18%; }
 .planner-note-measure { height:auto; visibility:hidden; pointer-events:none; }
 .planner-note-row { display:flex; align-items:flex-start; gap:8px; height:calc(var(--note-rule) * var(--note-lines)); min-width:0; font-size:clamp(12px,2.5cqw,16px); }
@@ -207,7 +211,24 @@ body.planner-is-dragging, body.planner-is-dragging * { cursor:grabbing !importan
 .planner-section-tabs .icon { width:20px; height:20px; }
 .planner-category-tasks { margin-top:28px; }
 .planner-category-tasks > div { margin:12px 0; max-width:680px; }
-#planner-form [name=category_choice] { width:100%; text-overflow:ellipsis; }
+.activity-picker { min-width:0; }
+.activity-picker [hidden], .activity-picker[hidden] { display:none !important; }
+.activity-picker .diagram-link-tree { max-height:min(320px,42dvh); font-size:.9rem; }
+.activity-picker .diagram-link-tree-choice { cursor:pointer; }
+.activity-picker .diagram-link-tree-actions { align-items:center; gap:4px 16px; }
+.activity-picker .diagram-link-tree-actions .text-btn { font-size:.8rem; }
+.activity-picker .text-btn .icon { width:16px; height:16px; }
+.activity-picker .field-help { margin:10px; }
+.activity-picker .diagram-link-tree-space { color:var(--muted); font-weight:550; }
+.activity-picker [data-activity-leaf]:focus { background:var(--lavender-wash); border-radius:6px; }
+.activity-picker .diagram-link-destination-trigger[aria-expanded=true] > .icon { transform:rotate(180deg); }
+@media(max-width:540px) {
+  .activity-picker .diagram-link-tree details > ul { margin-left:7px; padding-left:5px; }
+  .activity-picker .diagram-link-tree-leaf { padding-left:22px; }
+  .activity-picker .diagram-link-tree-arrow { flex-basis:22px; }
+  .activity-picker .diagram-link-tree-choice { gap:6px; padding:8px 5px; }
+  .activity-picker .diagram-link-tree-choice small { max-width:35%; overflow-wrap:anywhere; }
+}
 .planner-kind, .planner-frequency, .planner-month-mode, .planner-choices { border:0; padding:0; margin:18px 0; min-width:0; }
 :is(.planner-kind,.planner-frequency,.planner-month-mode,.planner-choices) legend { font-size:.875rem; font-weight:550; color:var(--muted); margin-bottom:10px; }
 .planner-kind > div { display:grid; grid-template-columns:1fr 1fr; gap:12px; }

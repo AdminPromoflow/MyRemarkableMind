@@ -306,6 +306,8 @@ try:
  test_life_analysis(ms_owner, ms_other, guest, check)
  from life_groups_acceptance import run as test_life_groups
  test_life_groups(ms_owner, ms_other, guest, check)
+ from task_selections_acceptance import run as test_task_selections
+ test_task_selections(ms_owner, ms_other, check)
  subprocess.run([PHP,'tests/constraints.php'],cwd=ROOT,env=env,check=True)
  subprocess.run([PHP,'tests/session-preferences.php'],cwd=ROOT,env=env,check=True)
  (ROOT/'tests/.runtime/environment.json').write_text(json.dumps({'database':DB,'base_url':BASE,'env':{k:v for k,v in env.items() if k.startswith('RUTINA_')}},indent=2))

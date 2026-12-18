@@ -6,13 +6,17 @@ function goalIdsForEntry(entry = {}) {
   ).map(link => Number(link.goal_id)))];
 }
 
-function goalPicker(entry = {}) {
-  const selected = new Set(goalIdsForEntry(entry)), goals = S.data.goals?.items || [];
-  return `<fieldset class="goal-picker" data-goal-picker><legend>${t('goals_label')} <small>${t('optional')}</small></legend>
-    <p class="field-help">${t('goals_picker_hint')}</p>
-    <div class="goal-picker-options">${goals.map(goal => `<label><input type="checkbox" name="goal_ids" value="${goal.id}" ${selected.has(Number(goal.id)) ? 'checked' : ''}><span>${esc(goal.name)}${goal.status === 'completed' ? ` <small>· ${t('goals_achieved')}</small>` : ''}</span></label>`).join('') || `<p class="muted">${t('goals_picker_empty')}</p>`}</div>
-    <button type="button" class="text-btn goal-quick-create" data-action="goal-quick-create">${icon('plus')}${t('goals_new')}</button>
-  </fieldset>`;
+function goalPicker(entry = {}, selected = goalIdsForEntry(entry)) {
+  const {items = [], folders = []} = S.data.goals || {};
+  const nodes = [], branches = new Map(folders.map(folder => [Number(folder.id),{name:folder.name,key:'goal-folder:'+folder.id,children:[]}]));
+  const children = id => branches.get(Number(id))?.children || nodes;
+  for (const folder of folders) children(folder.parent_id).push(branches.get(Number(folder.id)));
+  for (const goal of items) children(goal.folder_id).push({
+    value:goal.id,name:goal.name,icon:'goals',hint:goal.status === 'completed' ? t('goals_achieved') : ''
+  });
+  return activityPicker({name:'goal_ids',label:'goals_label',placeholder:'planner_choose_goals',nodes,selected,
+    empty:items.length ? '' : 'goals_picker_empty',
+    actions:`<button type="button" class="text-btn" data-action="goal-quick-create">${icon('plus')}${t('goals_new')}</button>`});
 }
 
 function goalHabitFullyExcluded(entry, range, cutoff) {
@@ -48,7 +52,7 @@ function goalsReport(range = null, data = S.data) {
     const groups = new Map(), ownLinks = links.filter(link => Number(link.goal_id) === Number(goal.id));
     for (const link of ownLinks.filter(link => link.kind !== 'card')) {
       const entry = (link.kind === 'task' ? tasks : habits).get(Number(link.id));
-      if (!entry || range?.category && String(entry.category_id || 'none') !== range.category) continue;
+      if (!entry || range?.category && !activityCategoryKeys(entry).includes(range.category)) continue;
       if (entry.kind === 'habit' && goalHabitFullyExcluded(entry,range,data.today || today())) continue;
       const key = entry.source_item_id && entry.source_card_key ? `card:${entry.source_item_id}:${entry.source_card_key}` : `${entry.kind}:${entry.id}`;
       if (!groups.has(key)) groups.set(key,{key,entry,dates:new Set()});
@@ -172,9 +176,11 @@ function goalForm(goal = null, picker = null) {
       const saved = await api('saveGoal',{...Object.fromEntries(new FormData(form)),...activityPriorityData(form)});
       if (S.user?.id !== userId) return;
       S.data.goals ||= {items:[],links:[],folders:[]}; S.data.goals.items.push(saved);
-      const options = $('.goal-picker-options',picker); $('.muted',options)?.remove();
-      options.insertAdjacentHTML('beforeend',`<label><input type="checkbox" name="goal_ids" value="${saved.id}" checked><span>${esc(saved.name)}</span></label>`);
-      if (form.isConnected) { closeModal(); options.lastElementChild.querySelector('input').focus(); }
+      if (form.isConnected) {
+        const ids = activityChecked(picker).map(input => Number(input.value));
+        closeModal();
+        replaceActivityPicker(picker,goalPicker({},[...ids,saved.id]),`input[value="${saved.id}"]`);
+      }
       toast(t('saved'));
     } catch (failure) { error.textContent = failure.message; }
     finally { submit.disabled = false; }

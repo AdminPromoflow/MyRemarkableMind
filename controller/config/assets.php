@@ -67,6 +67,7 @@ return [
         'view/categories/categories.js',
         'view/category_week/category_week.js',
         'view/routines/routines.js',
+        'view/calendar/task-pickers.js',
         'view/calendar/calendar.js',
         'view/progress/progress.js',
         'view/goals/goals.js',

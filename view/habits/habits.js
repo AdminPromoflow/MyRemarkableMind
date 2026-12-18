@@ -5,7 +5,7 @@ function habitsPage() {
       habits: S.data.habits.filter(
         (h) => h.permission === 'owner' && Number(h.category_id) === Number(c.id)
       ),
-      tasks: (S.data.calendar?.tasks || []).filter(task=>Number(task.category_id) === Number(c.id)),
+      tasks: (S.data.calendar?.tasks || []).filter(task=>activityCategoryKeys(task).includes(String(c.id))),
     }));
   return renderTemplate('habits', {
     heading: heading(
@@ -127,6 +127,7 @@ function habitForm(h = null, template = false) {
     true
   );
   bindActivityPriority($('#modal form'));
+  bindActivityPickers($('#modal form'));
   bindPlannerSchedule($('#modal form'));
   bindHabitExceptions($('#modal form'));
   if (!own) {

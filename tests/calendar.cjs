@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const context=vm.createContext({Intl,Date,document:{addEventListener(){}}});
+vm.runInContext(fs.readFileSync('view/home/diagram-links.js','utf8')+'\n'+fs.readFileSync('view/calendar/task-pickers.js','utf8'),context);
 vm.runInContext(fs.readFileSync('view/global/ui.js','utf8') + '\n' + fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+'\nthis.testApi={scheduled,plannerEntries,plannerNotePages,plannerNoteTurn,plannerNoteRow,plannerNoteMonth,CalendarPage,plannerCategoryOptions,plannerCategoryFields,plannerPendingEntries,plannerPendingsPage,plannerPickerTime,S};',context);
 const {scheduled,plannerEntries,plannerNotePages,plannerNoteTurn,plannerNoteRow,plannerNoteMonth,CalendarPage,S}=context.testApi;
 const base={id:1,name:'<Task>',start_date:'2024-01-31',end_date:null,schedule_days:[1,3,5],recurrence:'monthly'};
@@ -81,6 +82,7 @@ test('task pagination keeps every task once and reserves extra lines for long na
     const pages=plannerNotePages(entries,counts);
     assert.deepEqual(Array.from(pages,page=>page.length),expected);
     assert.deepEqual(Array.from(pages.flat(),item=>item.entry.id),entries.map(entry=>entry.id));
+    assert.deepEqual(Array.from(pages.flat(),item=>item.number),entries.map((_,index)=>index+1));
     assert.ok(pages.every(page=>page.reduce((sum,item)=>sum+item.lines,0)<=15));
   }
   assert.equal(plannerNotePages([]).length,1);
@@ -126,16 +128,22 @@ test('category choices prioritize current and parent folders, distinguish paths,
     {id:13,kind:'diagram',diagram_id:7,mindspace_id:1,parent_id:11}
   ]}};
   const options=context.testApi.plannerCategoryOptions({source_diagram_id:7});
-  assert.equal(options.selected,'folder:11');
-  assert.deepEqual(Array.from(options.groups[1][1],pair=>pair[0]),['folder:11','folder:10']);
-  assert.ok(options.groups[2][1].some(([key,label])=>key==='folder:12' && label==='Other / Child'));
-  assert.equal(context.testApi.plannerCategoryOptions({category_id:2,kind:'habit'},true).selected,'folder:11');
-  assert.equal(context.testApi.plannerCategoryOptions({category_id:1,kind:'habit'},true).selected,'category:1');
-  assert.equal(context.testApi.plannerCategoryOptions({kind:'task'},true).selected,'none');
+  assert.deepEqual([...options.selected],['folder:11']);
+  const branch=options.nodes.find(node=>node.key==='space:1').children[0];
+  assert.equal(branch.hint,'planner_parent_folder');
+  assert.equal(branch.children[0].hint,'planner_current_folder');
+  const html=context.testApi.plannerCategoryFields({source_diagram_id:7},false);
+  assert.match(html,/title="Other \/ Child"/);
+  assert.match(html,/title="Home \/ Parent \/ Child"/);
+  assert.equal((html.match(/value="folder:11"/g)||[]).length,1);
+  assert.deepEqual([...context.testApi.plannerCategoryOptions({category_id:2,kind:'habit'},true).selected],['folder:11']);
+  assert.deepEqual([...context.testApi.plannerCategoryOptions({category_id:1,kind:'habit'},true).selected],['category:1']);
+  assert.deepEqual([...context.testApi.plannerCategoryOptions({kind:'task'},true).selected],[]);
+  assert.deepEqual([...context.testApi.plannerCategoryOptions({category_ids:[2,1],kind:'task'},true).selected],['folder:11','category:1']);
   S.data.categories[0].name='<unsafe>';
   assert.ok(context.testApi.plannerCategoryFields({},false).includes('&lt;unsafe&gt;'));
   S.ownedWorkspace={categories:[{id:3,name:'Personal'}],mindspace:{spaces:[],items:[]}}; S.sharedWorkspace={};
-  assert.equal(context.testApi.plannerCategoryOptions({category_id:3},true).selected,'category:3');
+  assert.deepEqual([...context.testApi.plannerCategoryOptions({category_id:3},true).selected],['category:3']);
   assert.ok(!context.testApi.plannerCategoryFields({},false).includes('folder:11'));
   S.sharedWorkspace=null; S.ownedWorkspace=null;
 });

@@ -140,6 +140,7 @@ class MindSpaceEditors {
       <label class="field"><span>${esc(t('ms_points'))}</span><input type="number" name="points" value="${card.points}" min="0" max="999" step="1"></label></div>${!S.sharedWorkspace ? goalPicker({kind:'card',item_id:space.active.id,card_key:card.id}) : ''}${activityPriorityFields(card)}${formFooter()}</form>`);
     const form = document.getElementById('ms-card-form');
     bindActivityPriority(form);
+    bindActivityPickers(form);
     form.addEventListener('submit', event => { event.preventDefault(); void space.submit(form, async values => {
       const updated = { ...card, title:String(values.get('title')).trim(), description:String(values.get('description')), status:String(values.get('status')), points:Number(values.get('points') || 0) };
       Object.assign(updated,activityPriorityData(form));

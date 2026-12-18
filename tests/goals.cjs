@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({Intl,Date});
+vm.runInContext(fs.readFileSync('view/home/diagram-links.js','utf8')+'\n'+fs.readFileSync('view/calendar/task-pickers.js','utf8'),context);
 vm.runInContext(fs.readFileSync('view/global/ui.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\nthis.api={S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder,goalFolderOptions};',context);
 const {S,goalsReport,goalCard,goalPicker,goalIdsForEntry,goalsPage,goalCurrentFolder,goalFolderOptions} = context.api;
 function fixture() {
@@ -98,4 +99,16 @@ test('nested folders show only immediate children, link ancestors and disambigua
   assert.deepEqual(JSON.parse(JSON.stringify(goalFolderOptions())),[[9,'<Health>'],[10,'<Health> / Exercise'],[11,'<Health> / Exercise / Weekly'],[12,'Exercise']]);
   assert.deepEqual(Array.from(goalFolderOptions(9),entry=>entry[0]),[12],'Moving a folder excludes itself and descendants');
   assert.deepEqual(Array.from(goalFolderOptions(10),entry=>entry[0]),[9,12],'Ancestors remain valid destinations');
+});
+
+test('goal selection follows subfolders, and progress matches secondary categories',()=>{
+  const data=fixture();
+  data.goals.folders=[{id:8,name:'Work'},{id:9,parent_id:8,name:'Projects'}];
+  data.goals.items[0].folder_id=9;
+  data.calendar.tasks=[{id:7,category_id:1,category_ids:[1,2]}];
+  data.goals.links=[{goal_id:1,kind:'task',id:7}];
+  const html=goalPicker({kind:'task',id:7});
+  assert.match(html,/title="Work \/ Projects \/ Health"/);
+  assert.match(html,/name="goal_ids" value="1" data-label="Health" checked/);
+  assert.equal(goalsReport({category:'2'})[0].total,1);
 });

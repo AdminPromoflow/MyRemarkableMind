@@ -164,3 +164,118 @@ test('a late failed save never changes another account’s task order',async()=>
   reject(new Error('offline'));await pending;
   assert.deepEqual(S.data.calendar.orders[S.date],['task:99']);
 });
+
+function untimedFixture(storage) {
+  const f=fixture(storage),{S}=f;
+  const tasks=S.data.calendar.tasks;
+  for(const task of tasks) task.scheduled_time=null;
+  S.data.categories.push({id:3,name:'School'});
+  tasks.push({...tasks[0],id:5,name:'A1',category_id:3},{...tasks[0],id:6,name:'D1',category_id:3});
+  const page=new f.CalendarPage();
+  page.makeRequest=async()=>{};
+  return {...f,page,toggle:category=>page.handleAction('planner-filter-category',{dataset:{category}}),
+    visible:()=>Array.from(f.plannerNoteEntries(S.date),entry=>entry.id)};
+}
+
+test('untimed categories follow activation order, while the buttons stay still until explicitly moved',async()=>{
+  const storage=new Map(),f=untimedFixture(storage),{S,page,toggle,visible}=f;
+  const original=f.plannerCategoryFilters().match(/data-category="[^"]+"/g);
+  for(const key of ['1','2','3']) await toggle(key);
+  await toggle('1');assert.deepEqual(visible(),[1,3]);
+  await toggle('3');assert.deepEqual(visible(),[1,3,5,6]);
+  await toggle('2');assert.deepEqual(visible(),[1,3,5,6,2,4]);
+  assert.deepEqual(f.plannerCategoryFilters().match(/data-category="[^"]+"/g),original);
+  await page.reorder('task:6','task:5',false);
+  assert.deepEqual(visible(),[1,3,6,5,2,4]);
+  await toggle('1');await toggle('1');
+  assert.deepEqual(visible(),[6,5,2,4,1,3]);
+  page.reorderCategory('1','2',false);
+  assert.deepEqual(visible(),[1,3,2,4,6,5]);
+  assert.deepEqual(Array.from(S.plannerHiddenCategories),[]);
+  const next=untimedFixture(storage);
+  next.S.data=JSON.parse(JSON.stringify(S.data));next.restorePlannerCategorySelection();
+  assert.deepEqual(next.visible(),visible());
+  assert.equal(next.plannerCategoryFilters(),f.plannerCategoryFilters());
+  next.S.user={id:2};next.restorePlannerCategorySelection();
+  assert.deepEqual(Array.from(next.S.plannerCategoryOrder),[]);
+  assert.deepEqual(Array.from(next.S.plannerGroupOrder),[]);
+});
+
+test('manual drags across groups persist until regrouping and a failed move restores the displayed order',async()=>{
+  const storage=new Map(),f=untimedFixture(storage);
+  await f.toggle('3');
+  assert.deepEqual(f.visible(),[2,4,1,3]);
+  f.page.makeRequest=async()=>{throw new Error('offline');};
+  await f.page.reorder('task:3','task:2',false);
+  assert.deepEqual(f.visible(),[2,4,1,3]);
+  assert.equal(f.S.data.calendar.orders[f.S.date],undefined);
+  assert.equal(f.S.data.calendar.order_times[f.S.date],undefined);
+  assert.equal(f.S.plannerManualDays.length,0);
+  f.page.makeRequest=async()=>{};
+  await f.page.reorder('task:3','task:2',false);
+  assert.deepEqual(f.visible(),[3,2,4,1]);
+  const next=untimedFixture(storage);
+  next.S.data=JSON.parse(JSON.stringify(f.S.data));next.restorePlannerCategorySelection();
+  assert.deepEqual(next.visible(),[3,2,4,1]);
+  await next.toggle('3');
+  assert.deepEqual(next.visible(),[2,4,3,1,5,6]);
+});
+
+test('only new time inversions prompt, including midnight and end-only times; cancel makes no request',async()=>{
+  const {S,CalendarPage,context,plannerNoteEntries}=fixture(),page=new CalendarPage();
+  const tasks=S.data.calendar.tasks;
+  tasks[0].scheduled_time='11:30:00';tasks[1].scheduled_time='00:00:00';
+  tasks[2].scheduled_time=null;tasks[2].end_time='09:00:00';tasks[3].scheduled_time=null;
+  const visible=()=>Array.from(plannerNoteEntries(S.date),entry=>entry.id);
+  const confirmations=[],saves=[];
+  context.confirmAction=(message,fn,params)=>{confirmations.push({message,fn,params});};
+  context.closeModal=()=>{};
+  page.makeRequest=async(action,data)=>saves.push(data);
+  assert.deepEqual(visible(),[4,2,3,1]);
+  await page.reorder('task:3','task:2',false);
+  assert.equal(confirmations[0].message,'planner_time_conflict');
+  assert.deepEqual({...confirmations[0].params},{earlier:'B',earlierTime:'00:00',later:'C',laterTime:'09:00'});
+  assert.deepEqual(visible(),[4,2,3,1]);
+  assert.equal(saves.length,0);
+  await page.reorder('task:2','task:3',true);
+  await confirmations[1].fn();
+  assert.deepEqual(visible(),[4,3,2,1]);
+  assert.deepEqual(Array.from(S.data.calendar.order_times[S.date]),['','09:00','00:00','11:30']);
+  await page.reorder('task:4','task:3',true);
+  assert.deepEqual(visible(),[3,4,2,1]);
+  await page.reorder('task:2','task:3',false);
+  assert.deepEqual(visible(),[2,3,4,1]);
+  assert.equal(confirmations.length,2);assert.equal(saves.length,3);
+  assert.equal(tasks[2].scheduled_time,null);assert.equal(tasks[2].end_time,'09:00:00');
+});
+
+test('new and rescheduled entries use the clock without losing manual ties or unrelated exceptions',async()=>{
+  const {S,CalendarPage,plannerNoteEntries}=fixture(),page=new CalendarPage();
+  page.makeRequest=async()=>{};
+  const tasks=S.data.calendar.tasks;
+  tasks[0].scheduled_time='14:00:00';tasks[1].scheduled_time='07:00:00';
+  await page.reorder('task:4','task:3',false);
+  const visible=()=>Array.from(plannerNoteEntries(S.date),entry=>entry.id);
+  assert.deepEqual(visible(),[2,4,3,1]);
+  tasks.push({...tasks[0],id:5,scheduled_time:'08:00:00'});
+  tasks[0].scheduled_time='06:00:00';
+  assert.deepEqual(visible(),[1,2,5,4,3]);
+  page.reorderCategory('1','2',false);
+  assert.deepEqual(visible(),[1,2,5,4,3]);
+  S.data.calendar.orders[S.date]=['task:3','task:2','task:1','task:4'];
+  delete S.data.calendar.order_times[S.date];
+  tasks.push({...tasks[0],id:6,scheduled_time:null},{...tasks[0],id:7,scheduled_time:'05:00:00'});
+  assert.deepEqual(visible(),[7,1,2,5,3,4,6],'legacy orders follow current hours and preserve manual ties even alongside new entries');
+});
+
+test('the warning names the visible activities when a hidden category lies between them',async()=>{
+  const {S,CalendarPage,context}=fixture(),page=new CalendarPage();
+  S.plannerHiddenCategories=['2'];
+  S.data.calendar.tasks[0].scheduled_time='08:00:00';
+  S.data.calendar.tasks[2].scheduled_time='10:00:00';
+  let warning;
+  context.confirmAction=(message,fn,params)=>{warning=params;};
+  await page.reorder('task:3','task:1',false);
+  assert.deepEqual({...warning},{earlier:'A',earlierTime:'08:00',later:'C',laterTime:'10:00'});
+  assert.equal(S.data.calendar.orders[S.date],undefined);
+});

@@ -157,3 +157,25 @@ test('reordering today never sends overdue occurrences to the daily ordering end
   request=null;await page.reorder('task:1:2000-01-01','task:4',false);
   assert.equal(request,null);
 });
+
+test('a multi-category task has one row, visible under either flag and in unfinished',()=>{
+  const f=fixture(), {S}=f;
+  S.data.categories.push({id:2,name:'Work',color:'#556677'});
+  S.data.habits=[];
+  S.data.calendar.tasks=[f.task(11,'One task',S.date,{category_ids:[1,2]})];
+  const rows=()=>f.plannerNoteEntries(S.date);
+  assert.equal(rows().length,1);
+  assert.match(f.plannerCategoryFilters(),/data-category="2"/);
+  assert.match(f.plannerNoteRow(rows()[0],S.date),/Casa · Work/);
+  S.plannerHiddenCategories=['1'];
+  assert.equal(rows().length,1);
+  assert.equal(f.plannerCategoryKey(rows()[0]),'2');
+  S.plannerHiddenCategories=['1','2'];
+  assert.equal(rows().length,0);
+  S.data.calendar.tasks[0].start_date='2026-12-01';
+  assert.equal(rows().length,1);
+  S.plannerHiddenCategories.push('unfinished');
+  assert.equal(rows().length,0);
+  S.plannerHiddenCategories=['2','unfinished'];
+  assert.equal(rows().length,1);
+});

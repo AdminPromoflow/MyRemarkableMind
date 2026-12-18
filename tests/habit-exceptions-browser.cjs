@@ -25,6 +25,7 @@ const base = process.argv[3] || 'http://127.0.0.1:8797';
     await form.locator('[name=name]').fill(name);
     await form.locator('[name=kind][value=habit]').check();
     await form.locator('[name=repeat_frequency][value=daily]').check();
+    await form.locator('[data-goal-picker] .diagram-link-destination-trigger').click();
     await form.locator(`[name=goal_ids][value="${goal.id}"]`).check();
     await form.locator('[data-habit-exceptions] > summary').click();
     await form.locator('[data-exception-add=three]').click();

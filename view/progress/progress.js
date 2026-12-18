@@ -44,24 +44,27 @@ function progressReport(period, date, categoryId = '', data = S.data) {
     ...(data.calendar?.tasks || []).map(task => ({ ...task, kind: 'task' })),
   ];
   const categories = new Map();
-  for (const entry of activities) {
-    const key = String(entry.category_id || 'none'), category = catalog.get(key);
+  for (const entry of activities) for (const key of activityCategoryKeys(entry)) {
+    const category = catalog.get(key);
     const rawColor = category?.color || entry.color;
     categories.set(key, { key, name: (category ? categoryName(category) : habitCategory(entry)) || t('planner_no_category'), color: /^#[0-9a-f]{6}$/i.test(rawColor || '') ? rawColor : '#B8A4D4' });
   }
   const records = [];
-  const selected = activities.filter(entry => !categoryId || String(entry.category_id || 'none') === categoryId);
+  // A date has one record per activity, even when several lines include it.
+  const selected = activities.map(entry => ({
+    entry, keys:activityCategoryKeys(entry).filter(key => !categoryId || key === categoryId)
+  })).filter(activity => activity.keys.length);
   for (let day = start; day <= end && day <= cutoff; day = shift(day, 1)) {
-    for (const entry of selected) {
+    for (const {entry,keys} of selected) {
       const log = entry.kind === 'habit' ? habitLogs.get(`${entry.id}:${day}`) : null;
       // Archived habits have no archive date: retain recorded days, never invent missed days.
       if (entry.kind === 'habit' && entry.status === 'archived' && !log) continue;
       if (!scheduled(entry, day)) continue;
-      records.push({ entry, date: day, category: categories.get(String(entry.category_id || 'none')), completed: entry.kind === 'habit' ? !!log && Number(log.amount) >= Number(log.goal_at_time) : taskLogs.has(`${entry.id}:${day}`) });
+      records.push({ entry, date: day, keys, category: categories.get(keys[0]), completed: entry.kind === 'habit' ? !!log && Number(log.amount) >= Number(log.goal_at_time) : taskLogs.has(`${entry.id}:${day}`) });
     }
   }
   const categoryStats = [...categories.values()].map(category => {
-    const items = records.filter(r => r.category.key === category.key);
+    const items = records.filter(r => r.keys.includes(category.key));
     return { ...category, records: items, ...progressSummary(items) };
   }).filter(category => category.total);
   const buckets = [];
@@ -97,7 +100,7 @@ function progressSeries(report) {
   return report.categoryStats.map(category => ({
     ...category,
     points: report.buckets.map((bucket, bucketIndex) => {
-      const records = bucket.records.filter(record => record.category.key === category.key);
+      const records = bucket.records.filter(record => record.keys.includes(category.key));
       if (!records.length || bucket.future) return null;
       const summary = progressSummary(records);
       return { ...summary, records, bucket, x: 1000 * (bucketIndex + 0.5) / report.buckets.length, y: 270 * (1 - summary.completed / summary.total) };
@@ -202,7 +205,8 @@ function progressPage() {
   state.bucket = selected?.key || '';
   if (state.pointCategory && !report.categoryStats.some(category => category.key === state.pointCategory)) state.pointCategory = '';
   const detailCategory = report.categoryStats.find(category => category.key === state.pointCategory);
-  const detailRecords = selected?.records.filter(record => !detailCategory || record.category.key === detailCategory.key) || [];
+  const detailRecords = !detailCategory ? selected?.records : selected?.records.filter(record => record.keys.includes(detailCategory.key))
+    .map(record => ({...record,category:detailCategory}));
   const detail = selected ? { ...selected, records: detailRecords, ...progressSummary(detailRecords) } : null;
   const title = progressPeriodLabel(state.period, report);
   return renderTemplate('progress', {

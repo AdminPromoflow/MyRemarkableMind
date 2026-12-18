@@ -3,12 +3,39 @@ declare(strict_types=1);
 
 final class CalendarModel extends BaseModel
 {
+    public function selectionsAvailable(): bool
+    {
+        return (bool) $this->db->one("SELECT 1 FROM schema_migrations WHERE version='039_task_selections.sql'");
+    }
+
     public function data(): array
     {
         // Keep an older installation readable until its migration is applied.
         if (!$this->db->one("SELECT version FROM schema_migrations WHERE version='018_daily_planner.sql'")) return ['tasks'=>[], 'completions'=>[]];
         $tasks = $this->db->all('SELECT * FROM calendar_tasks WHERE owner_user_id=? ORDER BY start_date,scheduled_time,id', [$this->uid()]);
-        foreach ($tasks as &$task) { $task['schedule_days'] = json_decode($task['schedule_days'], true); $task['recurrence_rule'] = Schedule::rule($task); }
+        $extra = $relationships = [];
+        $selections = $this->selectionsAvailable();
+        if ($tasks && $selections) {
+            foreach ($this->db->all('SELECT x.task_id,x.category_id FROM calendar_task_extra_categories x
+                JOIN calendar_tasks t ON t.id=x.task_id WHERE t.owner_user_id=? ORDER BY x.task_id,x.sort_order', [$this->uid()]) as $row) {
+                $extra[$row['task_id']][] = (int) $row['category_id'];
+            }
+            foreach ($this->db->all("SELECT r.task_id,r.profile_id FROM calendar_task_relationships r
+                JOIN calendar_tasks t ON t.id=r.task_id JOIN life_profiles p ON p.item_id=r.profile_id
+                JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id
+                WHERE t.owner_user_id=? AND m.owner_user_id=t.owner_user_id AND p.category_key='relationship' AND p.profile_kind='individual'
+                ORDER BY r.task_id,r.profile_id", [$this->uid()]) as $row) {
+                $relationships[$row['task_id']][] = (int) $row['profile_id'];
+            }
+        }
+        foreach ($tasks as &$task) {
+            $task['schedule_days'] = json_decode($task['schedule_days'], true);
+            $task['recurrence_rule'] = Schedule::rule($task);
+            $task['category_ids'] = $extra[$task['id']] ?? [];
+            if (!empty($task['category_id'])) array_unshift($task['category_ids'], (int) $task['category_id']);
+            $task['relationship_ids'] = $relationships[$task['id']] ?? [];
+        }
+        unset($task);
         $orders = $orderTimes = [];
         if ($this->db->one("SELECT version FROM schema_migrations WHERE version='023_planner_day_order.sql'")) {
             foreach ($this->db->all('SELECT planned_on,entry_order FROM calendar_day_orders WHERE user_id=?', [$this->uid()]) as $row) {
@@ -18,7 +45,7 @@ final class CalendarModel extends BaseModel
                 if (isset($saved['times'])) $orderTimes[$row['planned_on']] = $saved['times'];
             }
         }
-        return ['tasks'=>$tasks, 'orders'=>(object) $orders, 'order_times'=>(object) $orderTimes, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
+        return ['tasks'=>$tasks, 'selections_available'=>$selections, 'orders'=>(object) $orders, 'order_times'=>(object) $orderTimes, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
     }
 
     public function saveOrder(array $d): array
@@ -56,7 +83,21 @@ final class CalendarModel extends BaseModel
         $kind = Validate::choice($d['kind'] ?? 'task', ['task','habit']);
         $id = (int) ($d['id'] ?? 0);
         $old = $id ? ($kind === 'habit' ? $this->habit($id, isset($d['category_choice']) ? 'owner' : 'editor', true) : $this->task($id)) : null;
-        if (array_key_exists('category_choice', $d)) {
+        $categories = null;
+        if (array_key_exists('category_choices', $d) || array_key_exists('relationship_ids', $d)) {
+            if ($kind !== 'task') fail('error_validation');
+            if (!$this->selectionsAvailable()) fail('planner_selections_setup',503);
+        }
+        if (array_key_exists('category_choices', $d)) {
+            $categories = [];
+            foreach (self::selectionList($d['category_choices']) as $choice) {
+                $category = $this->plannerCategory(['category_choice'=>$choice] + $d, 'task');
+                if ($category === null) fail('error_validation');
+                $categories[$category] = $category;
+            }
+            $categories = array_values($categories);
+            $d['category_id'] = $categories[0] ?? null;
+        } elseif (array_key_exists('category_choice', $d)) {
             $d['category_id'] = $this->plannerCategory($d, $kind);
             if ($kind === 'habit' && $old && (int) $old['category_id'] !== $d['category_id']) $d['routine_id'] = null;
         } elseif (!array_key_exists('category_id', $d) && $old) $d['category_id'] = $old['category_id'];
@@ -86,11 +127,45 @@ final class CalendarModel extends BaseModel
             $id = $this->db->id();
         }
         if ($source) $this->attachSource('calendar_tasks', $id, $source);
+        if ($categories !== null) {
+            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=?', [$id]);
+            foreach (array_slice($categories,1) as $order=>$extra) {
+                $this->db->run('INSERT INTO calendar_task_extra_categories(task_id,category_id,sort_order) VALUES (?,?,?)', [$id,$extra,$order]);
+            }
+        } elseif ($old && $category !== (isset($old['category_id']) ? (int)$old['category_id'] : null) && $this->selectionsAvailable()) {
+            // A legacy edit can promote an extra category to the primary slot.
+            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=? AND (? IS NULL OR category_id=?)', [$id,$category,$category]);
+        }
+        if (array_key_exists('relationship_ids',$d)) $this->saveRelationships($id,self::selectionList($d['relationship_ids']));
         $priority = new ActivityPriority($this->db, $this->user);
         $priority->save('calendar_tasks', $id, $d, $old ?? []);
         $priority->syncActivity('calendar_tasks', $id, $d, !$old);
         (new GoalsModel($this->db, $this->user))->saveActivity('task', $id, $d);
         return ['id'=>$id, 'kind'=>'task'];
+    }
+
+    private static function selectionList(mixed $values): array
+    {
+        if (!is_array($values) || !array_is_list($values) || count($values)>200) fail('error_validation');
+        return $values;
+    }
+
+    private function saveRelationships(int $task, array $ids): void
+    {
+        foreach ($ids as $id) if (!is_int($id) || $id < 1) fail('error_validation');
+        $ids = array_values(array_unique($ids));
+        if ($ids) {
+            // An archived person can remain linked, but cannot be added to another task.
+            $marks = implode(',',array_fill(0,count($ids),'?'));
+            $allowed = $this->db->all("SELECT p.item_id FROM life_profiles p JOIN mindspace_items i ON i.id=p.item_id
+                JOIN mindspaces m ON m.id=i.mindspace_id
+                LEFT JOIN calendar_task_relationships r ON r.profile_id=p.item_id AND r.task_id=?
+                WHERE m.owner_user_id=? AND p.profile_kind='individual' AND p.category_key='relationship'
+                AND (p.archived=0 OR r.task_id IS NOT NULL) AND p.item_id IN ($marks) FOR UPDATE", [$task,$this->uid(),...$ids]);
+            if (count($allowed) !== count($ids)) fail('error_not_found',404);
+        }
+        $this->db->run('DELETE FROM calendar_task_relationships WHERE task_id=?', [$task]);
+        foreach ($ids as $id) $this->db->run('INSERT INTO calendar_task_relationships(task_id,profile_id) VALUES (?,?)', [$task,$id]);
     }
 
     private function plannerCategory(array $d, string $kind): ?int

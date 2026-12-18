@@ -152,3 +152,17 @@ test('rounded curves pass through real points and never overshoot peaks, plateau
     });
   }
 });
+
+test('a multi-category task appears in each line, once in totals and in secondary filters', () => {
+  setup();
+  S.data.calendar.tasks = [activity(1,{category_ids:[1,2]}),activity(2)];
+  S.data.calendar.completions = [{task_id:1,completed_on:'2024-02-01'}];
+  const report = progressReport('day','2024-02-01');
+  assert.equal(report.total,2);
+  assert.equal(report.completed,1);
+  assert.deepEqual(Array.from(progressSeries(report),line => line.points[0].percent),[50,100]);
+  const filtered = progressReport('day','2024-02-01','2');
+  assert.equal(filtered.total,1);
+  assert.equal(filtered.records[0].category.key,'2');
+  assert.deepEqual(Array.from(filtered.categoryStats,line => line.key),['2']);
+});
