@@ -532,6 +532,11 @@ class MindSpace extends PageController {
     if ((this.titleEdit || this.titleSave) && !await this.finishTitleEditing()) return false;
     return this.flushContent();
   }
+  hasDiagramConflict() {
+    if (!this.isDiagram() || this.home.active?.id !== this.active.diagram_id) return false;
+    return (!!this.home.error && this.home.errorKey === 'error_diagram_conflict') ||
+      (!!this.titleEdit?.conflictName && this.titleEdit.id === this.active.id);
+  }
   async go(item, spaceId = this.spaceId(), target = null) {
     const generation = this.generation;
     if (!await this.flush() || generation !== this.generation) return;
@@ -642,7 +647,10 @@ class MindSpace extends PageController {
       event.preventDefault(); event.stopPropagation();
       void this.finishTitleEditing(event.key !== 'Escape');
     });
-    input.addEventListener('blur', () => { void this.finishTitleEditing(); });
+    input.addEventListener('blur', () => {
+      // Moving focus to Download PDF must not resubmit the same rejected title.
+      if (this.titleEdit?.conflictName !== input.value.trim()) void this.finishTitleEditing();
+    });
     input.focus({preventScroll:true}); input.select();
   }
   finishTitleEditing(commit = true) {
@@ -656,6 +664,7 @@ class MindSpace extends PageController {
     }
     const generation = this.generation;
     edit.input.readOnly = true;
+    edit.conflictName = null;
     const run = async () => {
       try {
         if (!await this.flushContent() || generation !== this.generation) throw new Error(this.error || t('ms_unsaved'));
@@ -666,6 +675,9 @@ class MindSpace extends PageController {
         return true;
       } catch (error) {
         if (generation === this.generation) {
+          if (!edit.isSpace && this.isDiagram() && ['error_diagram_conflict', 'error_mindspace_conflict'].includes(error.key)) {
+            edit.conflictName = name;
+          }
           toast(error.message, true);
           edit.input.readOnly = false;
           edit.input.focus({preventScroll:true});

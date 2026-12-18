@@ -94,6 +94,8 @@ Aplica **013_mindspaces.sql** y **014_mindspace_folders.sql** mediante `php bin/
 
 Al final de cada documento de MindSpace, **Descargar PDF** guarda los cambios pendientes y descarga el elemento abierto: diagramas completos, hojas con valores calculados y totales del libro contable, tableros con sus columnas y tarjetas, hábitos de la fecha seleccionada y notas. Las hojas anchas se dividen por grupos de columnas y los textos largos continúan en otras páginas. También está disponible con acceso compartido de lectura. La generación se realiza en el navegador con bibliotecas locales, sin servicios externos ni requisitos adicionales en el servidor.
 
+Si existe una versión más reciente de un diagrama, **Descargar PDF** permite conservar una copia de lo que ves en esta pestaña, incluidos los cambios pendientes. El botón también aparece junto al aviso de conflicto. La descarga deja intacta la versión del servidor. Antes de recargar, conserva los cambios que quieras volver a aplicar.
+
 ## Sharing & collaboration
 
 Los espacios, carpetas y documentos se comparten desde **Share**, entre Rename y Delete. La invitación se dirige a un correo y permite marcar **Edit, Move, Delete y Share** de forma independiente; el acceso de lectura comienza al aceptar. Edit permite crear y cambiar contenido; Move permite trasladar elementos dentro del contenido compartido; Delete permite eliminarlo; Share permite invitar a otras personas con un subconjunto de los permisos recibidos. **Manage permissions** permite cambiarlos después. Revocar o abandonar una colaboración cierra el acceso y el de las invitaciones que dependan de ella.

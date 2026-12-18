@@ -261,6 +261,7 @@ class HomePage extends PageController {
     this.switching = false;
     this.pickerOpen = false;
     this.error = '';
+    this.errorKey = '';
   }
 
   render() {
@@ -541,7 +542,7 @@ class HomePage extends PageController {
     for (const node of this.ensureTree()) this.resizeNode(this.element('name', node.id), false);
     this.positionTree();
     this.links.arrive();
-    if (this.error) this.showStatus(this.error, true);
+    if (this.error) this.showStatus(this.error, true, this.errorKey);
     if (this.mindspace.enabled()) this.mindspace.mount();
   }
 
@@ -1578,7 +1579,7 @@ class HomePage extends PageController {
           this.syncNodeState();
           this.history.reconcile();
         }
-        this.showStatus(error.message, true);
+        this.showStatus(error.message, true, error.key);
       }
     } finally {
       if (generation === this.generation) {
@@ -1589,19 +1590,21 @@ class HomePage extends PageController {
     }
   }
 
-  showStatus(message, error = false) {
+  showStatus(message, error = false, key = '') {
     this.error = error ? message : '';
+    this.errorKey = key;
     const status = this.element('status');
     if (!status) return;
     status.className = error ? 'diagram-status is-error' : 'diagram-status sr-only';
     status.textContent = message;
     if (error) {
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'text-btn';
-      retry.dataset.action = 'retry-diagram';
-      retry.textContent = t('diagram_retry');
-      status.append(' ', retry);
+      const exportCopy = key === 'error_diagram_conflict' && this.mindspace.isDiagram();
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'text-btn';
+      action.dataset.action = exportCopy ? 'ms-download-pdf' : 'retry-diagram';
+      action.textContent = t(exportCopy ? 'ms_download_pdf' : 'diagram_retry');
+      status.append(' ', action);
     }
   }
 }

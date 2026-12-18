@@ -47,10 +47,10 @@ function formFooter(label = 'save', other = '') {
   return `<div class="form-error" role="alert"></div><div class="form-footer">${other}<button type="button" class="btn ghost" data-action="close-modal">${t('cancel')}</button><button type="submit" class="btn primary">${t(label)}</button></div>`;
 }
 
-function confirmAction(message, fn) {
+function confirmAction(message, fn, params = {}) {
   openModal(
     'confirm',
-    `<p>${t(message)}</p><div class="form-footer">${button('cancel', 'close-modal', 'ghost')}${button('confirm', 'confirm-action', 'primary')}</div>`
+    `<p>${esc(t(message,params))}</p><div class="form-footer">${button('cancel', 'close-modal', 'ghost')}${button('confirm', 'confirm-action', 'primary')}</div>`
   );
   S.confirmAction = fn;
 }

@@ -332,12 +332,34 @@ function plannerForm(entry = null, defaults = {}) {
   });
 }
 
+function plannerTime(entry) {
+  return (entry.scheduled_time || entry.end_time || '').slice(0,5);
+}
+
 function plannerEntries(date) {
   const habits = due(date).map(h => ({...h, kind:'habit', completed:done(h,date)}));
   const tasks = (S.data.calendar?.tasks || []).filter(task => scheduled(task,date)).map(task => ({...task,kind:'task',completed:(S.data.calendar.completions || []).some(c => Number(c.task_id) === Number(task.id) && c.completed_on === date)}));
-  const saved = S.data.calendar?.orders?.[date], order = new Map((Array.isArray(saved) ? saved : []).map((key,index) => [key,index]));
-  return [...habits,...tasks].sort((a,b) => (order.get(plannerEntryKey(a)) ?? Infinity) - (order.get(plannerEntryKey(b)) ?? Infinity)
-    || (a.scheduled_time || '').localeCompare(b.scheduled_time || '') || a.name.localeCompare(b.name));
+  const entries = [...habits,...tasks].sort((a,b) => plannerTime(a).localeCompare(plannerTime(b)) || a.name.localeCompare(b.name));
+  const saved = S.data.calendar?.orders?.[date], times = S.data.calendar?.order_times?.[date];
+  if (!Array.isArray(saved) || !saved.length) return entries;
+
+  // Keep confirmed moves. Insert new and rescheduled activities by time, even on a manually ordered day.
+  const remaining = new Map(entries.map(entry => [plannerEntryKey(entry),entry])), placed = [];
+  saved.forEach((key,index) => {
+    const entry = remaining.get(key);
+    if (!entry || (times && times[index] !== plannerTime(entry))) return;
+    placed.push(entry);
+    remaining.delete(key);
+  });
+  const additions = [...remaining.values()], result = [];
+  let next = 0;
+  for (const entry of placed) {
+    while (next < additions.length && (times || plannerTime(additions[next])) && plannerTime(additions[next]) < plannerTime(entry)) {
+      result.push(additions[next++]);
+    }
+    result.push(entry);
+  }
+  return result.concat(additions.slice(next));
 }
 
 function plannerEntryKey(entry) { return `${entry.kind}:${entry.id}${entry.unfinished_date ? ':'+entry.unfinished_date : ''}`; }
@@ -364,15 +386,36 @@ function plannerSheetEntries(date) {
   return [...plannerEntries(date),...(date === today() ? plannerUnfinishedEntries() : [])];
 }
 
+function plannerMove(keys, source, target, after) {
+  if (source === target || !keys.includes(source) || !keys.includes(target)) return keys;
+  const moving = [...keys];
+  moving.splice(moving.indexOf(source),1);
+  moving.splice(moving.indexOf(target) + Number(after),0,source);
+  return moving;
+}
+
 // Reorder the visible entries in their existing slots, preserving every hidden category.
 function plannerMovedOrder(entries, visible, source, target, after = false) {
   const keys = entries.map(plannerEntryKey), selected = new Set(visible);
-  const moving = keys.filter(key => selected.has(key));
-  if (source === target || !moving.includes(source) || !moving.includes(target)) return keys;
-  moving.splice(moving.indexOf(source),1);
-  moving.splice(moving.indexOf(target) + Number(after),0,source);
+  const moving = plannerMove(keys.filter(key => selected.has(key)),source,target,after);
   let index = 0;
   return keys.map(key => selected.has(key) ? moving[index++] : key);
+}
+
+// Only warn about newly inverted pairs, never about an earlier confirmed exception.
+function plannerTimeConflict(entries, order) {
+  const positions = new Map(order.map((key,index) => [key,index]));
+  const timed = entries.filter(plannerTime);
+  for (let i = 0; i < timed.length; i++) {
+    const earlier = timed[i], position = positions.get(plannerEntryKey(earlier));
+    for (let j = i + 1; j < timed.length; j++) {
+      const later = timed[j];
+      if (positions.get(plannerEntryKey(later)) < position && plannerTime(earlier) < plannerTime(later)) {
+        return {earlier,later};
+      }
+    }
+  }
+  return null;
 }
 
 let plannerColorCache = {signature:'', colors:new Map()};
@@ -429,32 +472,72 @@ function plannerCategoryStorageKey() {
 
 function restorePlannerCategorySelection() {
   S.plannerHiddenCategories = [];
+  S.plannerCategoryOrder = [];
+  S.plannerGroupOrder = [];
+  S.plannerManualDays = [];
   if (!S.user) return;
-  try {
-    const saved = JSON.parse(localStorage.getItem(plannerCategoryStorageKey()) || '[]');
-    if (Array.isArray(saved)) S.plannerHiddenCategories = [...new Set(saved.filter(key => typeof key === 'string' && /^(?:none|unfinished|[1-9][0-9]*)$/.test(key)))];
-  } catch {}
+  const read = (suffix, pattern = /^(?:none|unfinished|[1-9][0-9]*)$/) => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(plannerCategoryStorageKey()+suffix) || '[]');
+      if (Array.isArray(saved)) return [...new Set(saved.filter(key => typeof key === 'string' && pattern.test(key)))];
+    } catch {}
+    return [];
+  };
+  S.plannerHiddenCategories = read('');
+  S.plannerCategoryOrder = read(':order');
+  S.plannerGroupOrder = read(':groups');
+  S.plannerManualDays = read(':manual-days', /^\d{4}-\d{2}-\d{2}$/);
 }
 
 function savePlannerCategorySelection() {
   if (!S.user) return;
-  try { localStorage.setItem(plannerCategoryStorageKey(), JSON.stringify(S.plannerHiddenCategories)); } catch {}
+  try {
+    const key = plannerCategoryStorageKey();
+    localStorage.setItem(key, JSON.stringify(S.plannerHiddenCategories));
+    localStorage.setItem(key+':order', JSON.stringify(S.plannerCategoryOrder));
+    localStorage.setItem(key+':groups', JSON.stringify(S.plannerGroupOrder));
+    localStorage.setItem(key+':manual-days', JSON.stringify(S.plannerManualDays));
+  } catch {}
 }
 
-function plannerFilterCategories() {
+function plannerCategoryRanks(keys) {
+  const ranks = new Map(keys.map((key,index) => [key,index]));
+  return key => ranks.get(key) ?? keys.length;
+}
+
+function plannerFilterCategories(entries = plannerSheetEntries(S.date), date = S.date) {
   const categories = new Map();
   // Use the day's unfiltered entries so a deselected category can be enabled again.
-  for (const entry of plannerSheetEntries(S.date)) {
+  for (const entry of entries) {
     const key = plannerCategoryKey(entry);
     if (!categories.has(key)) categories.set(key,plannerEntryCategory(entry));
   }
-  if (S.date === today()) categories.set(PLANNER_UNFINISHED_CATEGORY,{name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR});
-  return [...categories].map(([key,category]) => ({key,...category})).sort((a,b) => a.name.localeCompare(b.name,S.language));
+  if (date === today()) categories.set(PLANNER_UNFINISHED_CATEGORY,{name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR});
+  const rank = plannerCategoryRanks(S.plannerCategoryOrder);
+  return [...categories].map(([key,category]) => ({key,...category})).sort((a,b) => rank(a.key)-rank(b.key) || a.name.localeCompare(b.name,S.language));
+}
+
+function plannerGroupKeys(categories) {
+  // Activating a filter should not make its button jump under the pointer.
+  const rank = plannerCategoryRanks(S.plannerGroupOrder);
+  return categories.map(category => category.key).sort((a,b) => rank(a)-rank(b));
+}
+
+function plannerGroupedEntries(date, entries) {
+  // Manual moves between groups last until the user explicitly regroups the sheet.
+  if (S.plannerManualDays.includes(date) && S.data.calendar?.orders?.[date]?.length) return entries;
+  const grouped = entry => !entry.unfinished_date && !plannerTime(entry) && !S.plannerHiddenCategories.includes(plannerCategoryKey(entry));
+  const untimed = entries.filter(grouped);
+  if (untimed.length < 2) return entries;
+  const rank = plannerCategoryRanks(plannerGroupKeys(plannerFilterCategories(untimed,date)));
+  untimed.sort((a,b) => rank(plannerCategoryKey(a))-rank(plannerCategoryKey(b)));
+  let index = 0;
+  return entries.map(entry => grouped(entry) ? untimed[index++] : entry);
 }
 
 function plannerNoteEntries(date) {
   // An overdue occurrence belongs to both filters, but occupies only one row.
-  return plannerSheetEntries(date).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry))
+  return plannerGroupedEntries(date,plannerSheetEntries(date)).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry))
     || (entry.unfinished_date && !S.plannerHiddenCategories.includes(PLANNER_UNFINISHED_CATEGORY)));
 }
 
@@ -465,7 +548,10 @@ function plannerFlagIcon() {
 function plannerCategoryFilters() {
   const categories = plannerFilterCategories();
   const arrow = direction => `<button type="button" class="planner-category-scroll" data-action="planner-categories-${direction}" aria-label="${esc(t(`planner_categories_${direction}`))}" aria-controls="planner-category-filters" hidden disabled>${icon('chevron',direction === 'left' ? 'flip' : '')}</button>`;
-  return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" title="${esc(category.name)}">${category.key === PLANNER_UNFINISHED_CATEGORY ? icon('clock') : plannerFlagIcon()}<span>${esc(category.name)}</span></button>`).join('')}</div>${arrow('right')}</div>`;
+  const grip = categories.length > 1 ? `<span class="planner-category-grip" aria-hidden="true" title="${esc(t('planner_category_drag_hint'))}">⠿</span>` : '';
+  return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">
+    ${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title="${esc(category.name)}">${category.key === PLANNER_UNFINISHED_CATEGORY ? icon('clock') : plannerFlagIcon()}<span class="planner-category-name">${esc(category.name)}</span>${grip}</button>`).join('')}
+    </div>${arrow('right')}</div>`;
 }
 
 function plannerDiagramSource(entry, diagrams = S.data.diagrams || []) {
@@ -504,7 +590,7 @@ function plannerNotePages(entries, lineCounts = []) {
   entries.forEach((entry,index) => {
     const lines = Math.min(PLANNER_NOTE_LINES,Math.max(1,lineCounts[index] || 1));
     if (used + lines > PLANNER_NOTE_LINES) { pages.push([]); used = 0; }
-    pages[pages.length-1].push({entry,lines}); used += lines;
+    pages[pages.length-1].push({entry,lines,number:index+1}); used += lines;
   });
   return pages;
 }
@@ -532,13 +618,14 @@ function plannerNoteSchedule(entry, measure = false) {
   </span>`;
 }
 
-function plannerNoteRow(entry, date, lines = 1, measure = false) {
+function plannerNoteRow(entry, date, lines = 1, measure = false, number = 1) {
   date = entry.unfinished_date || date;
   const isHabit = entry.kind === 'habit', key = plannerEntryKey(entry);
   const category = plannerEntryCategory(entry), tooltipId = `planner-category-${key.replaceAll(':','-')}`;
   const edit = isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit';
   const disabled = date > today() || (isHabit && entry.permission === 'viewer');
   return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''}" ${entry.unfinished_date ? 'data-planner-unfinished' : ''} style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
+    <span class="planner-note-number">${number}</span>
     ${measure ? '<span class="planner-note-check"></span>' : `<button class="planner-note-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress')+': '+entry.name)}" aria-pressed="${entry.completed}" ${disabled ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
     <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t('category'))}" aria-describedby="${tooltipId}">${plannerFlagIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(category.name)}</span>`}</span>
     ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}</button>`}
@@ -557,7 +644,7 @@ function plannerNoteSheet() {
     <h2 class="planner-note-title" id="planner-note-title" tabindex="-1">Tareas</h2>
     ${filters}
     <div class="planner-note-lines" id="planner-note-entries" aria-live="polite" aria-label="${esc(fmt(S.date,{dateStyle:'full'}))}"></div>
-    <div class="planner-note-measure" aria-hidden="true">${entries.map(entry => plannerNoteRow(entry,S.date,1,true)).join('')}</div>
+    <div class="planner-note-measure" aria-hidden="true">${entries.map((entry,index) => plannerNoteRow(entry,S.date,1,true,index+1)).join('')}</div>
     <button class="planner-note-arrow previous" data-action="planner-note-prev" aria-label="${esc(t('planner_previous_sheet'))}">${icon('chevron','flip')}</button>
     <button class="planner-note-arrow next" data-action="planner-note-next" aria-label="${esc(t('planner_next_sheet'))}">${icon('chevron')}</button>
     <span class="planner-note-page" aria-live="polite"></span>`;
@@ -633,6 +720,13 @@ class CalendarPage extends PageController {
       if (event.key === 'Escape') {
         $$('.planner-note-schedule').forEach(schedule => schedule.classList.add('is-dismissed'));
       }
+      const filter = event.target.closest?.('.planner-category-filter');
+      if (filter && event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+        event.preventDefault();
+        const right = event.key === 'ArrowRight', target = right ? filter.nextElementSibling : filter.previousElementSibling;
+        if (target) this.reorderCategory(filter.dataset.category,target.dataset.category,right);
+        return;
+      }
       const row = event.target.closest?.('[data-note-entry]');
       if (row && !row.hasAttribute('data-planner-unfinished') && event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
         event.preventDefault();
@@ -657,7 +751,9 @@ class CalendarPage extends PageController {
       if (!this.drag || event.pointerId !== this.drag.pointerId) return;
       const drag = this.drag;
       this.cancelDrag();
-      if (drag.started && drag.target && drag.date === S.date && drag.user === S.user?.id) void this.reorder(drag.key,drag.target,drag.after);
+      if (!drag.started || !drag.target || drag.date !== S.date || drag.user !== S.user?.id) return;
+      if (drag.category) this.reorderCategory(drag.key,drag.target,drag.after);
+      else void this.reorder(drag.key,drag.target,drag.after);
     });
     document.addEventListener('pointercancel',event => { if (event.pointerId === this.drag?.pointerId) this.cancelDrag(); });
     document.addEventListener('click',event => {
@@ -719,10 +815,13 @@ class CalendarPage extends PageController {
 
   startDrag(event) {
     if (S.view !== 'calendar' || S.busy || this.savingOrder || event.button !== 0 || event.isPrimary === false) return;
-    const handle = event.target.closest?.('.planner-note-name,[data-planner-drag]'), row = handle?.closest('[data-note-entry]');
-    if (!row || row.hasAttribute('data-planner-unfinished') || (event.pointerType !== 'mouse' && !handle.matches('[data-planner-drag]'))) return;
+    const filter = event.target.closest?.('.planner-category-filter');
+    const row = filter || event.target.closest?.('.planner-note-name,[data-planner-drag]')?.closest('[data-note-entry]');
+    if (!row || row.hasAttribute('data-planner-unfinished')) return;
+    if (filter && !filter.querySelector('.planner-category-grip')) return;
+    if (event.pointerType !== 'mouse' && !event.target.closest('[data-planner-drag],.planner-category-grip')) return;
     this.cancelDrag();
-    this.drag = {key:row.dataset.noteEntry, row, note:row.closest('.planner-note'), date:S.date, user:S.user?.id,
+    this.drag = {category:!!filter, key:filter ? filter.dataset.category : row.dataset.noteEntry, row, note:row.closest('.planner-note'), date:S.date, user:S.user?.id,
       pointerId:event.pointerId, startX:event.clientX, startY:event.clientY};
   }
 
@@ -737,9 +836,10 @@ class CalendarPage extends PageController {
       drag.offsetX = drag.startX - rect.left; drag.offsetY = Math.min(drag.startY - rect.top,30);
       const ghost = document.createElement('div');
       ghost.className = 'planner-drag-preview'; ghost.setAttribute('aria-hidden','true');
-      ghost.textContent = drag.row.querySelector('.planner-note-name').textContent;
+      if (drag.category) ghost.classList.add('planner-category-preview');
+      ghost.textContent = drag.row.querySelector(drag.category ? '.planner-category-name' : '.planner-note-name').textContent;
       ghost.style.width = `${rect.width}px`;
-      ghost.style.borderLeftColor = plannerEntryColor(plannerNoteEntries(S.date).find(entry=>plannerEntryKey(entry)===drag.key));
+      ghost.style.borderLeftColor = drag.row.style.getPropertyValue('--planner-color');
       document.body.append(ghost); drag.ghost = ghost;
       drag.row.classList.add('is-dragging'); document.body.classList.add('planner-is-dragging');
       drag.note.setPointerCapture?.(event.pointerId);
@@ -753,6 +853,7 @@ class CalendarPage extends PageController {
     if (!drag?.started) return;
     $$('[data-planner-drop]').forEach(row=>row.removeAttribute('data-planner-drop'));
     drag.target = null;
+    if (drag.category) return this.categoryDragTarget(drag,x,y);
     const arrow = document.elementFromPoint(x,y)?.closest('.planner-note-arrow');
     const direction = arrow?.classList.contains('next') ? 1 : arrow ? -1 : 0;
     if (direction !== drag.turn) {
@@ -773,6 +874,28 @@ class CalendarPage extends PageController {
     target.setAttribute('data-planner-drop',drag.after ? 'after' : 'before');
   }
 
+  categoryDragTarget(drag, x, y) {
+    clearTimeout(drag.turnTimer);
+    const filters = drag.row.parentElement, rect = filters.getBoundingClientRect();
+    if (x < rect.left-28 || x > rect.right+28 || y < rect.top-20 || y > rect.bottom+20) return;
+    // Keep moving along an overflowing strip while the pointer rests at either end.
+    const step = x < rect.left+14 ? -12 : x > rect.right-14 ? 12 : 0;
+    if (step && (step < 0 ? filters.scrollLeft > 0 : filters.scrollLeft+filters.clientWidth < filters.scrollWidth)) {
+      drag.turnTimer = setTimeout(() => {
+        if (this.drag !== drag) return;
+        filters.scrollLeft += step;
+        this.dragTarget(x,y);
+      },35);
+    }
+    const buttons = $$('.planner-category-filter',filters).filter(button => button !== drag.row);
+    const center = button => { const box = button.getBoundingClientRect(); return box.left+box.width/2; };
+    const target = buttons.find(button => x < center(button)) || buttons.at(-1);
+    if (!target) return;
+    drag.target = target.dataset.category;
+    drag.after = x >= center(target);
+    target.setAttribute('data-planner-drop',drag.after ? 'after' : 'before');
+  }
+
   cancelDrag() {
     const drag = this.drag;
     if (!drag) return;
@@ -785,13 +908,55 @@ class CalendarPage extends PageController {
     this.drag = null;
   }
 
+  reorderCategory(source, target, after) {
+    if (S.busy || this.savingOrder) return;
+    const keys = plannerFilterCategories().map(category => category.key);
+    const moved = plannerMove(keys,source,target,after);
+    if (moved.every((key,index) => key === keys[index])) return;
+    // Preserve the positions of filters that only occur on other dates.
+    const all = [...new Set([...S.plannerCategoryOrder,...keys])];
+    let index = 0;
+    S.plannerCategoryOrder = all.map(key => keys.includes(key) ? moved[index++] : key);
+    if (!S.plannerHiddenCategories.includes(source) && source !== PLANNER_UNFINISHED_CATEGORY) {
+      S.plannerGroupOrder = [...S.plannerCategoryOrder];
+      S.plannerManualDays = [];
+      S.plannerPage = 0;
+    }
+    savePlannerCategorySelection();
+    render();
+    const button = $(`.planner-category-filter[data-category="${source}"]`);
+    button?.focus({preventScroll:true});
+    button?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+
   async reorder(source, target, after) {
     if (S.busy || this.savingOrder) return;
-    const date = S.date, user = S.user?.id, entries = plannerEntries(date);
-    const order = plannerMovedOrder(entries,plannerNoteEntries(date).map(plannerEntryKey),source,target,after);
+    const date = S.date, user = S.user?.id, entries = plannerGroupedEntries(date,plannerEntries(date));
+    const visible = entries.filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry)));
+    const order = plannerMovedOrder(entries,visible.map(plannerEntryKey),source,target,after);
     if (order.every((key,index)=>key === plannerEntryKey(entries[index]))) return;
-    const calendar = S.data.calendar, previous = calendar.orders?.[date];
+    const conflict = plannerTimeConflict(entries,order);
+    if (conflict) {
+      const {earlier,later} = conflict;
+      return confirmAction('planner_time_conflict', () => {
+        closeModal();
+        if (S.user?.id === user && S.view === 'calendar' && S.date === date && !S.busy) return this.saveOrder(entries,order,source);
+      }, {earlier:earlier.name, earlierTime:plannerTime(earlier), later:later.name, laterTime:plannerTime(later)});
+    }
+    return this.saveOrder(entries,order,source);
+  }
+
+  async saveOrder(entries, order, source) {
+    const date = S.date, user = S.user?.id, calendar = S.data.calendar;
+    const previous = calendar.orders?.[date], previousTimes = calendar.order_times?.[date];
+    const byKey = new Map(entries.map(entry => [plannerEntryKey(entry),entry]));
+    const untimed = entry => !plannerTime(entry) && !S.plannerHiddenCategories.includes(plannerCategoryKey(entry));
+    const groups = entries.filter(untimed).map(plannerCategoryKey);
+    const movedGroups = order.map(key => byKey.get(key)).filter(untimed).map(plannerCategoryKey);
+    const manual = !S.plannerManualDays.includes(date) && groups.some((key,index) => key !== movedGroups[index]);
+    if (manual) S.plannerManualDays.push(date);
     calendar.orders ||= {}; calendar.orders[date] = order;
+    calendar.order_times ||= {}; calendar.order_times[date] = order.map(key => plannerTime(byKey.get(key)));
     this.savingOrder = true; S.busy = true;
     const show = () => {
       if (S.user?.id !== user || S.view !== 'calendar' || S.date !== date) return;
@@ -803,10 +968,15 @@ class CalendarPage extends PageController {
     show();
     try {
       await this.makeRequest('saveCalendarOrder',{date,order});
-      if (S.user?.id === user) toast(t('planner_order_saved'));
+      if (S.user?.id === user) {
+        if (manual) savePlannerCategorySelection();
+        toast(t('planner_order_saved'));
+      }
     } catch (error) {
       if (S.user?.id === user) {
         if (previous) S.data.calendar.orders[date] = previous; else delete S.data.calendar.orders[date];
+        if (previousTimes) S.data.calendar.order_times[date] = previousTimes; else delete S.data.calendar.order_times[date];
+        if (manual) S.plannerManualDays = S.plannerManualDays.filter(day => day !== date);
         show(); toast(error.message,true);
       }
     } finally {
@@ -829,7 +999,7 @@ class CalendarPage extends PageController {
       this.notePages = plannerNotePages(entries,counts);
       const last = this.notePages.length-1;
       S.plannerPage = S.plannerPage === -1 ? last : Math.min(last,Math.max(0,S.plannerPage || 0));
-      const content = this.notePages[S.plannerPage].map(({entry,lines})=>plannerNoteRow(entry,S.date,lines)).join('') || (emptyMessage ? `<p class="planner-note-empty">${esc(emptyMessage)}</p>` : '');
+      const content = this.notePages[S.plannerPage].map(({entry,lines,number})=>plannerNoteRow(entry,S.date,lines,false,number)).join('') || (emptyMessage ? `<p class="planner-note-empty">${esc(emptyMessage)}</p>` : '');
       const list = $('.planner-note-lines',note);
       if (list.innerHTML !== content) list.innerHTML = content;
       const pageLabel = t('planner_sheet_count',{page:S.plannerPage+1,count:this.notePages.length});
@@ -868,10 +1038,18 @@ class CalendarPage extends PageController {
     }
     if (action === 'planner-filter-category') {
       const category = el.dataset.category;
-      if (!plannerFilterCategories().some(item => item.key === category)) return;
+      const categories = plannerFilterCategories();
+      if (!categories.some(item => item.key === category)) return;
       S.plannerCategoryScroll = $('.planner-category-filters')?.scrollLeft || 0;
-      S.plannerHiddenCategories = S.plannerHiddenCategories.includes(category)
-        ? S.plannerHiddenCategories.filter(key => key !== category) : [...S.plannerHiddenCategories,category];
+      if (S.plannerHiddenCategories.includes(category)) {
+        S.plannerHiddenCategories = S.plannerHiddenCategories.filter(key => key !== category);
+        if (category !== PLANNER_UNFINISHED_CATEGORY) {
+          const keys = new Set([...S.plannerGroupOrder,...plannerGroupKeys(categories)]);
+          keys.delete(category);
+          S.plannerGroupOrder = [...keys,category];
+          S.plannerManualDays = [];
+        }
+      } else S.plannerHiddenCategories = [...S.plannerHiddenCategories,category];
       savePlannerCategorySelection();
       S.plannerPage = 0;
       render();

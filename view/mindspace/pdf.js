@@ -40,9 +40,17 @@ class MindSpacePDF {
     try {
       await this.libraries(space.isDiagram() || space.active.kind === 'notes');
       if (space.active?.kind === 'notes') await window.document?.fonts?.ready;
-      if (!current() || !await space.flush() || !current()) return;
+      if (!current()) return;
+      // The mounted diagram can be copied without retrying a stale write. A
+      // conflict can also arrive during the save triggered by leaving a node.
+      const conflict = () => space.isDiagram() && space.hasDiagramConflict();
+      const saved = !conflict() && await space.flush();
+      if (!current() || (!saved && !conflict())) return;
       const item = JSON.parse(JSON.stringify({...space.active, content:space.draft}));
-      if (item.kind === 'diagram') item.name = space.home.titleName();
+      if (item.kind === 'diagram') {
+        const title = space.titleEdit;
+        item.name = (!title?.isSpace && title?.input.value.trim()) || space.home.titleName();
+      }
       const pdf = new MindSpacePDF(item, space.spaceName());
       if (item.kind === 'diagram') await pdf.diagram(space.home);
       else if (item.kind === 'spreadsheet') pdf.sheet();
@@ -52,6 +60,7 @@ class MindSpacePDF {
       if (!current()) return;
       pdf.finish();
       pdf.doc.save(this.filename(item.name));
+      if (!saved) toast(t('ms_pdf_diagram_conflict'));
     } catch (error) {
       if (current()) toast(t('ms_pdf_error'), true);
       console.error('MindSpace PDF export failed', error);

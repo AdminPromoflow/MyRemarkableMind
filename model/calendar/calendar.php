@@ -9,11 +9,16 @@ final class CalendarModel extends BaseModel
         if (!$this->db->one("SELECT version FROM schema_migrations WHERE version='018_daily_planner.sql'")) return ['tasks'=>[], 'completions'=>[]];
         $tasks = $this->db->all('SELECT * FROM calendar_tasks WHERE owner_user_id=? ORDER BY start_date,scheduled_time,id', [$this->uid()]);
         foreach ($tasks as &$task) { $task['schedule_days'] = json_decode($task['schedule_days'], true); $task['recurrence_rule'] = Schedule::rule($task); }
-        $orders = [];
+        $orders = $orderTimes = [];
         if ($this->db->one("SELECT version FROM schema_migrations WHERE version='023_planner_day_order.sql'")) {
-            foreach ($this->db->all('SELECT planned_on,entry_order FROM calendar_day_orders WHERE user_id=?', [$this->uid()]) as $row) $orders[$row['planned_on']] = json_decode($row['entry_order'], true);
+            foreach ($this->db->all('SELECT planned_on,entry_order FROM calendar_day_orders WHERE user_id=?', [$this->uid()]) as $row) {
+                // Older rows contain only the ordered list of activity keys.
+                $saved = json_decode($row['entry_order'], true);
+                $orders[$row['planned_on']] = $saved['order'] ?? $saved;
+                if (isset($saved['times'])) $orderTimes[$row['planned_on']] = $saved['times'];
+            }
         }
-        return ['tasks'=>$tasks, 'orders'=>(object) $orders, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
+        return ['tasks'=>$tasks, 'orders'=>(object) $orders, 'order_times'=>(object) $orderTimes, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
     }
 
     public function saveOrder(array $d): array
@@ -23,10 +28,10 @@ final class CalendarModel extends BaseModel
         if (!is_array($order) || !array_is_list($order) || count($order) > 3000) fail('error_validation');
         $allowed = [];
         foreach ($this->db->all('SELECT * FROM calendar_tasks WHERE owner_user_id=?', [$this->uid()]) as $task) {
-            if (Schedule::occurs($task, $date)) $allowed['task:'.$task['id']] = true;
+            if (Schedule::occurs($task, $date)) $allowed['task:'.$task['id']] = $task['scheduled_time'] ?? $task['end_time'] ?? '';
         }
         foreach ((new Habits($this->db, $this->user))->list() as $habit) {
-            if ($habit['status'] === 'active' && $habit['permission'] !== 'viewer' && Schedule::occurs($habit, $date)) $allowed['habit:'.$habit['id']] = true;
+            if ($habit['status'] === 'active' && $habit['permission'] !== 'viewer' && Schedule::occurs($habit, $date)) $allowed['habit:'.$habit['id']] = $habit['scheduled_time'] ?? $habit['end_time'] ?? '';
         }
         $seen = [];
         foreach ($order as $key) {
@@ -34,7 +39,9 @@ final class CalendarModel extends BaseModel
             if (!isset($allowed[$key])) fail('error_not_found', 404);
             $seen[$key] = true;
         }
-        $this->db->run('INSERT INTO calendar_day_orders(user_id,planned_on,entry_order) VALUES (?,?,?) ON DUPLICATE KEY UPDATE entry_order=VALUES(entry_order)', [$this->uid(), $date, json_encode($order, JSON_THROW_ON_ERROR)]);
+        // A manual placement applies to the schedule at the time of the move.
+        $times = array_map(static fn($key) => substr($allowed[$key], 0, 5), $order);
+        $this->db->run('INSERT INTO calendar_day_orders(user_id,planned_on,entry_order) VALUES (?,?,?) ON DUPLICATE KEY UPDATE entry_order=VALUES(entry_order)', [$this->uid(), $date, json_encode(['order'=>$order, 'times'=>$times], JSON_THROW_ON_ERROR)]);
         return ['date'=>$date, 'order'=>$order];
     }
 

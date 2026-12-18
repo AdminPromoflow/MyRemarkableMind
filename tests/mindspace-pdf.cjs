@@ -120,6 +120,30 @@ test('failed saves and navigation during preparation prevent exporting the wrong
   assert.equal(PDF.filename('Plan / acción: noviembre?'), 'Plan - acción- noviembre-.pdf');
 });
 
+test('only a version conflict on the current diagram allows a PDF after a failed flush', async () => {
+  const {PDF, context} = setup(), files = [], notices = [];
+  PDF.libraries = async () => {};
+  PDF.prototype.diagram = async function () { this.doc.save = name => files.push(name); };
+  context.toast = key => notices.push(key);
+  const button = {textContent:'Download PDF', setAttribute(){}, removeAttribute(){}};
+  const space = {
+    generation:1, active:{id:7,kind:'diagram'}, home:{titleName:() => 'Local'},
+    isDiagram:() => true, spaceName:() => 'Work', hasDiagramConflict:() => false,
+    flush:async () => false,
+  };
+  await PDF.download(space, button);
+  assert.deepEqual(files, []);
+  space.flush = async () => { space.hasDiagramConflict = () => true; return false; };
+  await PDF.download(space, button);
+  assert.deepEqual(files, ['Local.pdf']);
+  assert.deepEqual(notices, ['ms_pdf_diagram_conflict']);
+  space.hasDiagramConflict = () => false;
+  space.flush = async () => { space.active.id++; space.hasDiagramConflict = () => true; return false; };
+  await PDF.download(space, button);
+  assert.deepEqual(files, ['Local.pdf']);
+  assert.equal(button.disabled, false);
+});
+
 test('ledger PDF places receipt after type and project without changing formula results or cell references',()=>{
   const {PDF}=setup(),item={name:'Libro',kind:'spreadsheet',content:{template:'ledger',invoice_column:'G',rows:2,columns:9,cells:{A1:'Fecha',B1:'Descripción',C1:'Categoría',D1:'Entrada',E1:'Salida',F1:'Saldo',G1:'Comprobante',H1:'Tipo de movimiento',I1:'Proyecto',D2:'100',E2:'25',H2:'Fijo',I2:'Casa'}}};
   const pdf=new PDF(item,'Mi espacio'),text=capture(pdf);pdf.sheet();
