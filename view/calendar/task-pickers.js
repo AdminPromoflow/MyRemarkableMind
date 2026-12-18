@@ -14,6 +14,31 @@ function activityPickerRows(name, nodes, selected, path = []) {
   }).join('')}</ul>`;
 }
 
+// Usage arrives newest first. A stable sort breaks frequency ties by recency.
+function activitySuggestions(name,nodes) {
+  const kind = {category_choices:'category',goal_ids:'goal',relationship_ids:'relationship'}[name];
+  const usage = S.data.calendar?.picker_usage?.[kind] || [];
+  if (!usage.length) return '';
+  const options = new Map();
+  const collect = (node,path) => {
+    const trail = [...path,node.name];
+    const id = kind === 'category' ? node.categoryId : node.value;
+    if (id && !Number(node.archived)) options.set(Number(id),{...node,path:trail.join(' / ')});
+    for (const child of node.children || []) collect(child,trail);
+  };
+  for (const node of nodes) collect(node,[]);
+  const available = usage.filter(item => options.has(item.id));
+  const frequent = available.filter(item => item.count > 1).sort((a,b) => b.count-a.count).slice(0,3);
+  const recent = available.filter(item => !frequent.includes(item)).slice(0,3);
+  const section = (key,items) => items.length ? `<section data-activity-suggestions="${key}">
+    <h3>${esc(t('planner_'+key))}</h3>
+    <div>${items.map(({id}) => {
+      const node = options.get(id);
+      return `<label title="${esc(node.path)}"><input type="checkbox" data-activity-shortcut value="${esc(node.value)}"><span>${esc(node.name)}</span></label>`;
+    }).join('')}</div></section>` : '';
+  return section('frequent',frequent)+section('recent',recent);
+}
+
 function activityPicker({name,label,placeholder,nodes,selected,actions = '',empty = ''}) {
   const id = 'activity-' + name;
   return `<div class="field activity-picker" data-activity-picker="${name}" ${name === 'goal_ids' ? 'data-goal-picker' : ''}>
@@ -28,6 +53,7 @@ function activityPicker({name,label,placeholder,nodes,selected,actions = '',empt
         ${actions}
       </div>
       <div class="diagram-link-tree" role="group" aria-labelledby="${id}-label">
+        ${activitySuggestions(name,nodes)}
         ${activityPickerRows(name,nodes,selected.map(String))}
         ${empty ? `<p class="field-help">${esc(t(empty))}</p>` : ''}
       </div>
@@ -36,24 +62,35 @@ function activityPicker({name,label,placeholder,nodes,selected,actions = '',empt
 }
 
 function activityChecked(picker) {
-  return $$('input:checked',picker).sort((a,b) => Number(a.dataset.order)-Number(b.dataset.order));
+  return $$('input[name]:checked',picker).sort((a,b) => Number(a.dataset.order)-Number(b.dataset.order));
 }
 
 function updateActivityPicker(picker, reveal = false) {
   const selected = activityChecked(picker), output = $('[data-placeholder]',picker);
   const labels = selected.map(input => input.dataset.label);
   output.textContent = labels.join(', ') || output.dataset.placeholder;
+  output.title = selected.map(input => input.closest('label').title).join('\n');
   output.classList.toggle('muted',!selected.length);
+  const values = new Set(selected.map(input => input.value));
+  for (const shortcut of $$('[data-activity-shortcut]',picker)) shortcut.checked = values.has(shortcut.value);
   if (reveal) {
-    for (const branch of $$('details',picker)) if ($('input:checked',branch)) branch.open = true;
+    for (const input of selected) revealActivityPath(input);
     for (const control of $$('[data-activity-expand]',picker)) control.hidden = !$('details',picker);
   }
+}
+
+function revealActivityPath(target) {
+  for (let branch = target.closest('details'); branch; branch = branch.parentElement.closest('details')) branch.open = true;
 }
 
 function toggleActivityPicker(picker, open) {
   $('.activity-picker-panel',picker).hidden = !open;
   $('.diagram-link-destination-trigger',picker).setAttribute('aria-expanded',String(open));
-  if (open) updateActivityPicker(picker,true);
+  if (open) {
+    updateActivityPicker(picker,true);
+    $('.diagram-link-tree',picker).scrollTop = 0;
+    ($('[data-activity-suggestions]',picker) || $('input:checked',picker) || $('.diagram-link-tree-actions',picker)).scrollIntoView({block:'nearest'});
+  }
 }
 
 function replaceActivityPicker(picker, html, focusSelector) {
@@ -65,7 +102,7 @@ function replaceActivityPicker(picker, html, focusSelector) {
   toggleActivityPicker(picker,true);
   const target = $(focusSelector,picker);
   if (target) {
-    for (let branch = target.closest('details'); branch; branch = branch.parentElement.closest('details')) branch.open = true;
+    revealActivityPath(target);
     if (!target.matches('input,summary')) target.tabIndex = -1;
     target.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
@@ -76,7 +113,7 @@ function bindActivityPickers(form) {
   const pickers = $$('[data-activity-picker]',form);
   if (!pickers.length) return;
   const active = () => pickers.find(picker => !$('.activity-picker-panel',picker).hidden);
-  for (const picker of pickers) updateActivityPicker(picker,true);
+  for (const picker of pickers) updateActivityPicker(picker);
   form.addEventListener('click',event => {
     const picker = event.target.closest('[data-activity-picker]'), previous = active();
     if (previous && previous !== picker) toggleActivityPicker(previous,false);
@@ -106,13 +143,14 @@ function bindActivityPickers(form) {
   form.addEventListener('change',event => {
     const input = event.target, picker = input.closest('[data-activity-picker]');
     if (!picker || !input.matches('input')) return;
-    if (input.checked) input.dataset.order = 1 + Math.max(-1,...activityChecked(picker).map(other => Number(other.dataset.order ?? -1)));
-    if (input.name === 'category_choices') {
-      const auto = $('[data-auto-category]',picker);
-      if (auto && auto !== input && input.checked) auto.checked = false;
-      auto?.removeAttribute('data-auto-category');
-      syncPlannerCategories(form,input);
+    if (input.hasAttribute('data-activity-shortcut')) {
+      // Only the tree checkbox has a name and contributes to FormData.
+      const original = $$('input[name]',picker).find(option => option.value === input.value);
+      original.checked = input.checked;
+      original.dispatchEvent(new Event('change',{bubbles:true}));
+      return;
     }
+    if (input.checked) input.dataset.order = 1 + Math.max(-1,...activityChecked(picker).map(other => Number(other.dataset.order ?? -1)));
     updateActivityPicker(picker);
   });
 }
@@ -133,29 +171,34 @@ function plannerCategoryOptions(value = {}, existing = false) {
   const location = item => item && (item.parent_id ? 'folder:'+item.parent_id : 'space:'+item.mindspace_id);
   const current = location(source);
   const parent = source?.parent_id && location(items.find(item => Number(item.id) === Number(source.parent_id)));
-  const keys = new Set();
+  const keys = new Map();
   const configure = node => {
     node.key = node.value = node.kind+':'+node.id;
-    keys.add(node.key);
+    keys.set(node.key,node);
     node.hint = node.key === current ? t('planner_current_folder') : node.key === parent ? t('planner_parent_folder') : '';
     node.children.forEach(configure);
   };
   const spaces = plannerSpaceTree();
   spaces.forEach(configure);
   const categories = new Map(), personal = [], catalog = [];
-  let defaultKey = 'default';
+  const globalIds = new Set((S.data.category_catalog || []).map(category => Number(category.id)));
+  const defaultNode = {value:'default',name:t('calendar'),icon:'calendar'};
   for (const category of [...(data?.categories || []),...(S.data.category_catalog || [])]) {
     if (categories.has(Number(category.id))) continue;
     const key = ['folder:'+category.source_folder_id,'space:'+category.source_mindspace_id].find(key => keys.has(key)) || 'category:'+category.id;
     categories.set(Number(category.id),key);
-    if (keys.has(key)) continue;
-    if (category.owner_user_id && category.name === t('calendar')) { defaultKey = key; continue; }
-    const list = category.owner_user_id === null || !('owner_user_id' in category) && 'selected' in category ? catalog : personal;
-    list.push({value:key,name:categoryName(category),icon:'categories'});
+    if (keys.has(key)) { keys.get(key).categoryId = category.id; continue; }
+    if (category.owner_user_id && category.name === t('calendar')) {
+      defaultNode.value = key;
+      defaultNode.categoryId = category.id;
+      continue;
+    }
+    const list = globalIds.has(Number(category.id)) ? catalog : personal;
+    list.push({value:key,categoryId:category.id,name:categoryName(category),icon:'categories'});
   }
   const group = (key,children) => ({key,name:t(key),children:children.sort((a,b) => a.name.localeCompare(b.name,S.language))});
   const nodes = [
-    {value:defaultKey,name:t('calendar'),icon:'calendar'},
+    defaultNode,
     ...spaces,
     ...(personal.length ? [group('planner_existing_categories',personal)] : []),
     ...(catalog.length ? [group('available_categories',catalog)] : []),
@@ -163,7 +206,7 @@ function plannerCategoryOptions(value = {}, existing = false) {
   ];
   const selected = (value.category_ids || (value.category_id ? [value.category_id] : [])).map(id => categories.get(Number(id))).filter(Boolean);
   const auto = !existing && !selected.length && !current;
-  if (!selected.length && (!existing || value.kind === 'habit')) selected.push(keys.has(current) ? current : defaultKey);
+  if (!selected.length && (!existing || value.kind === 'habit')) selected.push(keys.has(current) ? current : defaultNode.value);
   return {nodes,selected,auto};
 }
 
@@ -175,27 +218,65 @@ function plannerCategoryFields(value, existing) {
   </div>`;
 }
 
-function syncPlannerCategories(form, changed = null) {
+function bindPlannerCategories(form, value) {
   const picker = $('[data-activity-picker=category_choices]',form);
-  const habit = $('[name=kind]:checked',form).value === 'habit';
   const relationships = $('[data-activity-picker=relationship_ids]',form);
-  if (relationships) relationships.hidden = habit;
-  const checked = activityChecked(picker);
-  if (habit) {
-    const keep = changed || checked[0] || $('input',picker);
-    for (const input of checked) input.checked = input === keep;
-    keep.checked = true;
-  }
-  const isNew = $('[value=new]',picker).checked, input = $('[name=new_category_name]',form);
-  $('[data-new-planner-category]',form).hidden = !isNew;
-  input.disabled = !isNew;
-  input.required = isNew;
-  $('[name=new_category_color]',form).disabled = !isNew;
-  if (isNew && changed?.value === 'new') {
-    toggleActivityPicker(picker,false);
-    input.focus();
-  }
-  updateActivityPicker(picker);
+  let auto = !!$('[data-default-category]',form), taskDraft = null;
+  const sync = changed => {
+    const habit = $('[name=kind]:checked',form).value === 'habit';
+    if (relationships) relationships.hidden = habit;
+    const checked = activityChecked(picker);
+    if (habit && !changed && checked.length > 1) taskDraft = checked;
+    if (!habit && taskDraft) {
+      for (const input of taskDraft) input.checked = true;
+      taskDraft = null;
+    }
+    if (habit || !relationships) {
+      const keep = changed || checked[0] || (habit && $('input[name]',picker));
+      for (const input of checked) input.checked = input === keep;
+      if (habit) keep.checked = true;
+    }
+    if (changed) {
+      const initial = $('input[name]',picker);
+      if (auto && initial !== changed && changed.checked) initial.checked = false;
+      auto = false;
+      taskDraft = null;
+    }
+    const isNew = $('[value=new]',picker).checked, input = $('[name=new_category_name]',form);
+    $('[data-new-planner-category]',form).hidden = !isNew;
+    input.disabled = !isNew;
+    input.required = isNew;
+    $('[name=new_category_color]',form).disabled = !isNew;
+    if (isNew && changed?.value === 'new') {
+      toggleActivityPicker(picker,false);
+      input.focus();
+    }
+    updateActivityPicker(picker);
+  };
+  form.addEventListener('change',event => {
+    if (event.target.name === 'kind') sync();
+    if (event.target.name === 'category_choices') sync(event.target);
+  });
+  // New personal folders are immediately usable in both trees.
+  relationships?.addEventListener('folder-created',() => {
+    const selected = activityChecked(picker).map(input => input.value);
+    const {nodes} = plannerCategoryOptions(value);
+    $('.diagram-link-tree',picker).innerHTML = activitySuggestions('category_choices',nodes) + activityPickerRows('category_choices',nodes,selected);
+    updateActivityPicker(picker);
+  });
+  sync();
+}
+
+function relationshipTree(people = []) {
+  // Profile content folders are for notes and resources. Keep them if they contain a branch or person.
+  const content = new Set((S.data.life?.profiles || []).map(profile => Number(profile.content_folder_id)));
+  const tree = plannerSpaceTree(people);
+  const visit = node => {
+    node.children = node.children.filter(child => child.kind !== 'folder' || child.children.length || !content.has(Number(child.id)));
+    node.children.forEach(visit);
+  };
+  tree.forEach(visit);
+  return tree;
 }
 
 function relationshipPicker(selected = []) {
@@ -203,7 +284,7 @@ function relationshipPicker(selected = []) {
   const people = (life?.profiles || []).filter(profile =>
     profile.permission === 'owner' && profile.category_key === 'relationship' && profile.profile_kind !== 'group' &&
     (!Number(profile.archived) || ids.includes(Number(profile.item_id))));
-  const nodes = plannerSpaceTree(people);
+  const nodes = relationshipTree(people);
   const configure = node => {
     if (node.kind === 'life') {
       node.value = node.id;
@@ -228,7 +309,7 @@ function relationshipCreateForm(picker, kind) {
     places.set(node.key,{name:trail.join(' / '),mindspace_id:node.mindspace_id || node.id,parent_id:node.kind === 'folder' ? node.id : null});
     for (const child of node.children) visit(child,trail);
   };
-  for (const root of plannerSpaceTree()) visit(root,[]);
+  for (const root of relationshipTree()) visit(root,[]);
   if (!places.size) places.set('new',{name:'My Life',parent_id:null});
   const location = picker.dataset.location || [...places].find(([,place]) => place.name === 'My Life')?.[0];
   const options = [...places].map(([key,place]) => `<option value="${esc(key)}" ${key === location ? 'selected' : ''}>${esc(place.name)}</option>`).join('');
@@ -257,6 +338,7 @@ function relationshipCreateForm(picker, kind) {
       picker.dataset.location = !person ? 'item:'+item.id : item.parent_id ? 'item:'+item.parent_id : 'space:'+item.mindspace_id;
       closeModal();
       replaceActivityPicker(picker,relationshipPicker(ids),person ? `input[value="${item.id}"]` : `[data-activity-leaf="item:${item.id}"]`);
+      if (!person) picker.dispatchEvent(new Event('folder-created'));
       toast(t('saved'));
     },false);
 }

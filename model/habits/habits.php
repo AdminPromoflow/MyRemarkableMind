@@ -53,7 +53,7 @@ final class Habits extends BaseModel
         return (new HabitExceptions($this->db, $this->user))->attach($rows);
     }
 
-    public function saveHabit(array $d): int
+    public function saveHabit(array $d, bool $saveGoals = true): int
     {
         $id = (int) ($d['id'] ?? 0);
         $old = $id ? $this->habit($id, 'editor', true) : null;
@@ -132,12 +132,13 @@ final class Habits extends BaseModel
             );
             $id = $this->db->id();
         }
+        if ($owner === $this->uid()) (new ActivityPickerUsage($this->db,$this->user))->record('category',[$category],[$old['category_id'] ?? null]);
         if (array_key_exists('exceptions', $d)) (new HabitExceptions($this->db, $this->user))->save($id, $d['exceptions']);
         $priority = new ActivityPriority($this->db, $this->user);
         $priority->save('habits', $id, $d, $old ?? []);
         $priority->syncActivity('habits', $id, $d, !$old);
         (new SharingModel($this->db, $this->user))->syncCollaborators();
-        (new GoalsModel($this->db, $this->user))->saveActivity('habit', $id, $d);
+        if ($saveGoals) (new GoalsModel($this->db, $this->user))->saveActivity('habit', $id, $d);
         return $id;
     }
 

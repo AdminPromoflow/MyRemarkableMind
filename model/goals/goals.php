@@ -199,6 +199,10 @@ final class GoalsModel extends BaseModel
             if (!$card) return;
             $ids = array_map('intval',array_column($this->db->all('SELECT l.goal_id FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE l.item_id=? AND l.card_key=? AND g.owner_user_id=?', [$entry['source_item_id'],$card['id'],$this->uid()]),'goal_id'));
         } else $ids = $this->ids($data['goal_ids']);
+        if ($ids && !$card) {
+            $previous = $this->db->all("SELECT l.goal_id FROM goal_{$kind}s l JOIN goals g ON g.id=l.goal_id WHERE l.{$kind}_id=? AND g.owner_user_id=?",[$id,$this->uid()]);
+            (new ActivityPickerUsage($this->db,$this->user))->record('goal',$ids,array_column($previous,'goal_id'));
+        }
         $this->replaceActivity($kind,$id,$ids);
         if ($card) $this->saveCard((int) $entry['source_item_id'],$card,$ids,json_decode($item['content_json'],true));
     }
@@ -212,8 +216,9 @@ final class GoalsModel extends BaseModel
 
     private function saveCard(int $item, array $card, array $ids, array $content): void
     {
-        $old = $this->db->one('SELECT l.completed_on FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE l.item_id=? AND l.card_key=? AND g.owner_user_id=? AND l.completed_on IS NOT NULL LIMIT 1', [$item,$card['id'],$this->uid()]);
-        $date = $this->cardDone($card,$content) ? ($old['completed_on'] ?? $this->today()) : null;
+        $old = $this->db->all('SELECT l.goal_id,l.completed_on FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE l.item_id=? AND l.card_key=? AND g.owner_user_id=? ORDER BY l.completed_on DESC', [$item,$card['id'],$this->uid()]);
+        (new ActivityPickerUsage($this->db,$this->user))->record('goal',$ids,array_column($old,'goal_id'));
+        $date = $this->cardDone($card,$content) ? ($old[0]['completed_on'] ?? $this->today()) : null;
         $this->db->run('DELETE l FROM goal_cards l JOIN goals g ON g.id=l.goal_id WHERE l.item_id=? AND l.card_key=? AND g.owner_user_id=?', [$item,$card['id'],$this->uid()]);
         foreach ($ids as $goal) $this->db->run('INSERT INTO goal_cards(goal_id,item_id,card_key,completed_on) VALUES (?,?,?,?)', [$goal,$item,$card['id'],$date]);
         // A card and its scheduled version are one contribution, with the same goals.

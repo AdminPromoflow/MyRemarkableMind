@@ -3,6 +3,30 @@ declare(strict_types=1);
 
 final class CategoriesModel extends BaseModel
 {
+    // Different branches may have the same name, while private category names must be unique.
+    public function sourceCategory(bool $folder, int $sourceId, string $sourceName, bool $create): ?int
+    {
+        $column = $folder ? 'source_folder_id' : 'source_mindspace_id';
+        $linked = $this->db->one("SELECT id FROM habit_categories WHERE $column=? AND owner_user_id=? FOR UPDATE", [$sourceId,$this->uid()]);
+        if ($create && $linked) return (int)$linked['id'];
+        if (!$create && !$linked) return null;
+        $id = (int)($linked['id'] ?? 0);
+        $base = trim($sourceName);
+        $name = mb_substr($base,0,100);
+        $number = 1;
+        while ($this->db->one('SELECT id FROM habit_categories WHERE owner_user_id=? AND name=? AND id<>? LIMIT 1',[$this->uid(),$name,$id])) {
+            $suffix = ' ('.++$number.')';
+            $name = mb_substr($base,0,100-mb_strlen($suffix)).$suffix;
+        }
+        if ($linked) {
+            $this->db->run('UPDATE habit_categories SET name=? WHERE id=?',[$name,$id]);
+        } else {
+            $id = $this->saveCategory(['name'=>$name]);
+            $this->db->run("UPDATE habit_categories SET $column=? WHERE id=?",[$sourceId,$id]);
+        }
+        return $id;
+    }
+
     private function usedByTask(int $category, ?int $owner = null): bool
     {
         $where = $owner === null ? '' : ' AND t.owner_user_id=?';

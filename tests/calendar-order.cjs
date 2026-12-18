@@ -6,7 +6,7 @@ function fixture(storage=new Map()) {
   const context=vm.createContext({Intl,Date,URL,location:{href:'http://localhost/MyRemarkableMind/?view=calendar'},
     localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
     document:{addEventListener(){},querySelector(){return null;}}});
-  vm.runInContext(fs.readFileSync('view/global/ui.js','utf8') + '\n' + fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+'\nthis.api={S,CalendarPage,plannerEntries,plannerNoteEntries,plannerMovedOrder,plannerCategoryColors,plannerEntryCategory,plannerCategoryFilters,plannerNoteRow,restorePlannerCategorySelection};',context);
+  vm.runInContext(fs.readFileSync('view/global/ui.js','utf8') + '\n' + fs.readFileSync('view/global/priority.js','utf8')+'\nclass PageController {}\n'+fs.readFileSync('view/goals/goals.js','utf8')+'\n'+fs.readFileSync('view/calendar/calendar.js','utf8')+'\nthis.api={S,CalendarPage,plannerEntries,plannerNoteEntries,plannerMovedOrder,plannerCategoryColors,plannerEntryCategory,plannerCategoryFilters,plannerFilterCategories,plannerNoteRow,restorePlannerCategorySelection};',context);
   const {S}=context.api;
   S.user={id:1};S.view='calendar';S.date='2026-11-26';
   S.data={today:S.date,categories:[{id:1,name:'Work',color:'#B8A4D4'},{id:2,name:'Home',color:'#B8A4D4'}],habits:[],completions:[],calendar:{tasks:[
@@ -15,6 +15,78 @@ function fixture(storage=new Map()) {
   context.render=()=>{};context.toast=()=>{};
   return {...context.api,context};
 }
+
+function tabFixture(storage) {
+  const f=fixture(storage), {S}=f, page=new f.CalendarPage();
+  S.data.goals={items:[{id:1,name:'Learn'},{id:2,name:'Read'},{id:3,name:'Future'}],links:[
+    {kind:'task',id:1,goal_id:1},{kind:'task',id:1,goal_id:2},
+    {kind:'card',item_id:9,card_key:'a',goal_id:2},{kind:'habit',id:1,goal_id:1},
+    {kind:'task',id:4,goal_id:3}
+  ]};
+  S.data.life={profiles:['Ana <A>','Luis','Future','Private','Area','Group'].map((name,i)=>({
+    name,item_id:i+1,permission:i===3?'viewer':'owner',category_key:i===4?'area':'relationship',profile_kind:i===5?'group':'individual'
+  }))};
+  const tasks=S.data.calendar.tasks;
+  tasks.forEach(t=>{t.recurrence='once';t.scheduled_time='';});
+  tasks[0].relationship_ids=[1,2];
+  Object.assign(tasks[1],{relationship_ids:[2],source_item_id:9,source_card_key:'a',start_date:'2026-11-25'});
+  tasks[2].relationship_ids=[4,5,6,99];
+  Object.assign(tasks[3],{relationship_ids:[3],start_date:'2026-11-27'});
+  S.data.habits=[{id:1,name:'Habit',permission:'owner',status:'active',start_date:S.date,recurrence:'once',category_id:1}];
+  return {...f,page,tab:filterTab=>page.handleAction('planner-filter-tab',{dataset:{filterTab}}),
+    toggle:category=>page.handleAction('planner-filter-category',{dataset:{category}}),
+    options:()=>Array.from(f.plannerFilterCategories(),option=>option.key),
+    rows:()=>Array.from(f.plannerNoteEntries(S.date),entry=>entry.name)};
+}
+
+test('goals use only the current sheet, including habits, cards and unfinished tasks, with one row per activity',async()=>{
+  const f=tabFixture();
+  f.S.plannerPage=2;f.S.plannerCategoryScroll=120;
+  await f.tab('goals');
+  assert.equal(f.S.plannerPage,0);assert.equal(f.S.plannerCategoryScroll,0);
+  assert.deepEqual(f.options().sort(),['1','2','none']);
+  assert.deepEqual(f.rows().sort(),['A','B','C','Habit']);
+  await f.toggle('none');await f.toggle('1');
+  assert.deepEqual(f.rows(),['A','B']);
+  assert.match(f.plannerNoteRow(f.plannerNoteEntries(f.S.date)[0],f.S.date),/Learn · Read/);
+  await f.toggle('2');assert.deepEqual(f.rows(),[]);
+  await f.toggle('1');assert.deepEqual(f.rows(),['A','Habit']);
+  f.S.date='2026-11-27';assert.deepEqual(f.options(),['3']);assert.deepEqual(f.rows(),['D']);
+});
+
+test('relationship filters use only linked people, escape names and keep unlinked activities accessible',async()=>{
+  const f=tabFixture();
+  await f.tab('relationships');
+  assert.deepEqual(f.options().sort(),['1','2','none']);
+  assert.match(f.plannerCategoryFilters(),/Ana &lt;A&gt;/);
+  assert.doesNotMatch(f.plannerCategoryFilters(),/Private|Group|Area|Future/);
+  await f.toggle('2');assert.deepEqual(f.rows().sort(),['A','C','Habit']);
+  await f.toggle('1');assert.deepEqual(f.rows().sort(),['C','Habit']);
+  await f.toggle('none');assert.deepEqual(f.rows(),[]);
+  await f.toggle('2');assert.deepEqual(f.rows(),['A','B']);
+  f.S.date='2026-11-27';assert.deepEqual(f.options(),['3']);
+});
+
+test('identical ids in different tabs have independent saved selections and order per account',async()=>{
+  const storage=new Map(),f=tabFixture(storage);
+  await f.toggle('1');await f.tab('goals');
+  assert.deepEqual(Array.from(f.S.plannerHiddenCategories),[]);
+  f.page.reorderCategory('2','1',false);
+  const order=f.options();
+  assert.ok(order.indexOf('2')<order.indexOf('1'));
+  await f.toggle('2');await f.tab('relationships');
+  assert.deepEqual(Array.from(f.S.plannerHiddenCategories),[]);
+  assert.deepEqual(Array.from(f.S.plannerCategoryOrder),[]);
+  await f.toggle('none');await f.tab('constructor');
+  const next=tabFixture(storage);next.restorePlannerCategorySelection();
+  assert.equal(next.S.plannerFilterTab,'relationships');
+  assert.deepEqual(next.rows().sort(),['A','B']);
+  await next.tab('goals');assert.deepEqual(next.options(),order);
+  assert.deepEqual(Array.from(next.S.plannerHiddenCategories),['2']);
+  await next.tab('categories');assert.deepEqual(Array.from(next.S.plannerHiddenCategories),['1']);
+  await next.tab('goals');next.S.user={id:2};next.restorePlannerCategorySelection();
+  assert.equal(next.S.plannerFilterTab,'categories');assert.deepEqual(Array.from(next.S.plannerHiddenCategories),[]);
+});
 test('flags never repeat colors, including duplicate, missing and shared categories beyond the palette',()=>{
   const {S,plannerCategoryColors,plannerEntryCategory,plannerCategoryFilters,plannerNoteRow}=fixture();
   S.data.categories=Array.from({length:200},(_,id)=>({id:id+1,name:`Category ${id+1}`,color:'#B8A4D4'}));

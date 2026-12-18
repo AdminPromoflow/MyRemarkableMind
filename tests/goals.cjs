@@ -112,3 +112,17 @@ test('goal selection follows subfolders, and progress matches secondary categori
   assert.match(html,/name="goal_ids" value="1" data-label="Health" checked/);
   assert.equal(goalsReport({category:'2'})[0].total,1);
 });
+
+test('most-used options precede recent ones, break ties by recency and omit inaccessible choices',()=>{
+  const data=fixture();
+  data.goals.items=Array.from({length:9},(_,i)=>({id:i+1,name:'Goal '+(i+1)}));
+  data.calendar.picker_usage={goal:[
+    {id:11,count:25},{id:7,count:1},{id:4,count:6},{id:1,count:2},{id:9,count:6},
+    {id:8,count:1},{id:2,count:1},{id:6,count:10},{id:3,count:1}
+  ]};
+  const html = goalPicker();
+  assert.ok(html.indexOf('data-activity-suggestions="frequent"') < html.indexOf('data-activity-suggestions="recent"'));
+  assert.ok(html.indexOf('data-activity-suggestions="recent"') < html.indexOf('<ul>'));
+  assert.deepEqual([...html.matchAll(/data-activity-shortcut value="(\d+)"/g)].map(match=>Number(match[1])),[6,4,9,7,1,8]);
+  assert.equal((html.match(/name="goal_ids"/g)||[]).length,9);
+});

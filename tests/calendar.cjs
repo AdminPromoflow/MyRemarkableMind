@@ -147,3 +147,15 @@ test('category choices prioritize current and parent folders, distinguish paths,
   assert.ok(!context.testApi.plannerCategoryFields({},false).includes('folder:11'));
   S.sharedWorkspace=null; S.ownedWorkspace=null;
 });
+
+test('flat category shortcuts resolve folder IDs, personal categories and translated catalog entries',()=>{
+  S.data={categories:[{id:1,name:'Existing'},{id:2,name:'Child',source_folder_id:11}],
+    category_catalog:[{id:3,name:'Catalog',translation_key:'cat_learning'}],
+    calendar:{picker_usage:{category:[{id:3,count:1},{id:2,count:3},{id:1,count:2}]}},
+    mindspace:{spaces:[{id:1,name:'Home'}],items:[{id:11,kind:'folder',name:'Child',mindspace_id:1,parent_id:null}]}};
+  const html=context.testApi.plannerCategoryFields({},false);
+  const quick = html.slice(0,html.indexOf('<ul>'));
+  assert.deepEqual([...quick.matchAll(/data-activity-shortcut value="(.*?)"/g)].map(match=>match[1]),['folder:11','category:1','category:3']);
+  assert.match(quick,/>cat_learning</);
+  assert.doesNotMatch(quick,/<details|name="category_choices"/);
+});

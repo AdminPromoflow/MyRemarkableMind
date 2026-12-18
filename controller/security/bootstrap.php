@@ -18,6 +18,7 @@ spl_autoload_register(static function (string $class): void {
         'HabitExceptions' => 'model/habits/exceptions.php',
         'Schedule' => 'model/calendar/schedule.php',
         'ActivityPriority' => 'model/calendar/priority.php',
+        'ActivityPickerUsage' => 'model/calendar/picker-usage.php',
         'CalendarModel' => 'model/calendar/calendar.php',
         'GoalsModel' => 'model/goals/goals.php',
         'GoalsController' => 'controller/goals/goals.php',

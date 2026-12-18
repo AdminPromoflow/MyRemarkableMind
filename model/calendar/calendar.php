@@ -45,7 +45,9 @@ final class CalendarModel extends BaseModel
                 if (isset($saved['times'])) $orderTimes[$row['planned_on']] = $saved['times'];
             }
         }
-        return ['tasks'=>$tasks, 'selections_available'=>$selections, 'orders'=>(object) $orders, 'order_times'=>(object) $orderTimes, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
+        return ['tasks'=>$tasks, 'selections_available'=>$selections,
+            'picker_usage'=>(new ActivityPickerUsage($this->db,$this->user))->data(),
+            'orders'=>(object) $orders, 'order_times'=>(object) $orderTimes, 'completions'=>$this->db->all('SELECT c.task_id,c.completed_on FROM calendar_task_completions c JOIN calendar_tasks t ON t.id=c.task_id WHERE t.owner_user_id=?', [$this->uid()])];
     }
 
     public function saveOrder(array $d): array
@@ -108,7 +110,8 @@ final class CalendarModel extends BaseModel
                 $category = $this->db->one('SELECT id FROM habit_categories WHERE owner_user_id=? AND name=?', [$this->uid(), $name]);
                 $d['category_id'] = $category['id'] ?? (new CategoriesModel($this->db, $this->user))->saveCategory(['name'=>$name]);
             }
-            $id = (new Habits($this->db, $this->user))->saveHabit($d);
+            // A scheduled card and its habit share one set of goals. Attach the source first.
+            $id = (new Habits($this->db, $this->user))->saveHabit($d,saveGoals:!$source);
             if ($source) $this->attachSource('habits', $id, $source);
             if ($source) (new ActivityPriority($this->db, $this->user))->syncActivity('habits', $id, $d, !$old);
             if ($source) (new GoalsModel($this->db, $this->user))->saveActivity('habit', $id, $d);
@@ -127,21 +130,33 @@ final class CalendarModel extends BaseModel
             $id = $this->db->id();
         }
         if ($source) $this->attachSource('calendar_tasks', $id, $source);
-        if ($categories !== null) {
-            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=?', [$id]);
-            foreach (array_slice($categories,1) as $order=>$extra) {
-                $this->db->run('INSERT INTO calendar_task_extra_categories(task_id,category_id,sort_order) VALUES (?,?,?)', [$id,$extra,$order]);
-            }
-        } elseif ($old && $category !== (isset($old['category_id']) ? (int)$old['category_id'] : null) && $this->selectionsAvailable()) {
-            // A legacy edit can promote an extra category to the primary slot.
-            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=? AND (? IS NULL OR category_id=?)', [$id,$category,$category]);
-        }
+        $this->saveTaskCategories($id,$category,$categories,$old);
         if (array_key_exists('relationship_ids',$d)) $this->saveRelationships($id,self::selectionList($d['relationship_ids']));
         $priority = new ActivityPriority($this->db, $this->user);
         $priority->save('calendar_tasks', $id, $d, $old ?? []);
         $priority->syncActivity('calendar_tasks', $id, $d, !$old);
         (new GoalsModel($this->db, $this->user))->saveActivity('task', $id, $d);
         return ['id'=>$id, 'kind'=>'task'];
+    }
+
+    private function saveTaskCategories(int $id, ?int $category, ?array $categories, ?array $old): void
+    {
+        $primary = isset($old['category_id']) ? (int)$old['category_id'] : null;
+        if ($categories === null && ($primary === $category || !$this->selectionsAvailable())) return;
+        if ($category) {
+            $previous = $old ? array_column($this->db->all('SELECT category_id FROM calendar_task_extra_categories WHERE task_id=?',[$id]),'category_id') : [];
+            if ($primary) $previous[] = $primary;
+            (new ActivityPickerUsage($this->db,$this->user))->record('category',$categories ?? [$category],$previous);
+        }
+        if ($categories !== null) {
+            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=?', [$id]);
+            foreach (array_slice($categories,1) as $order=>$extra) {
+                $this->db->run('INSERT INTO calendar_task_extra_categories(task_id,category_id,sort_order) VALUES (?,?,?)', [$id,$extra,$order]);
+            }
+        } elseif ($old) {
+            // A legacy edit can promote an extra category to the primary slot.
+            $this->db->run('DELETE FROM calendar_task_extra_categories WHERE task_id=? AND (? IS NULL OR category_id=?)', [$id,$category,$category]);
+        }
     }
 
     private static function selectionList(mixed $values): array
@@ -157,12 +172,13 @@ final class CalendarModel extends BaseModel
         if ($ids) {
             // An archived person can remain linked, but cannot be added to another task.
             $marks = implode(',',array_fill(0,count($ids),'?'));
-            $allowed = $this->db->all("SELECT p.item_id FROM life_profiles p JOIN mindspace_items i ON i.id=p.item_id
+            $allowed = $this->db->all("SELECT p.item_id,r.profile_id AS linked FROM life_profiles p JOIN mindspace_items i ON i.id=p.item_id
                 JOIN mindspaces m ON m.id=i.mindspace_id
                 LEFT JOIN calendar_task_relationships r ON r.profile_id=p.item_id AND r.task_id=?
                 WHERE m.owner_user_id=? AND p.profile_kind='individual' AND p.category_key='relationship'
                 AND (p.archived=0 OR r.task_id IS NOT NULL) AND p.item_id IN ($marks) FOR UPDATE", [$task,$this->uid(),...$ids]);
             if (count($allowed) !== count($ids)) fail('error_not_found',404);
+            (new ActivityPickerUsage($this->db,$this->user))->record('relationship',$ids,array_column($allowed,'linked'));
         }
         $this->db->run('DELETE FROM calendar_task_relationships WHERE task_id=?', [$task]);
         foreach ($ids as $id) $this->db->run('INSERT INTO calendar_task_relationships(task_id,profile_id) VALUES (?,?)', [$task,$id]);
@@ -191,12 +207,7 @@ final class CalendarModel extends BaseModel
             ? $this->db->one("SELECT i.id,i.name FROM mindspace_items i JOIN mindspaces m ON m.id=i.mindspace_id WHERE i.id=? AND i.kind='folder' AND m.owner_user_id=? FOR UPDATE", [$id,$this->uid()])
             : $this->db->one('SELECT id,name FROM mindspaces WHERE id=? AND owner_user_id=? FOR UPDATE', [$id,$this->uid()]);
         if (!$source) fail('error_not_found',404);
-        $column = $folder ? 'source_folder_id' : 'source_mindspace_id';
-        $existing = $this->db->one("SELECT id FROM habit_categories WHERE $column=? AND owner_user_id=?", [$id,$this->uid()]);
-        if ($existing) return (int) $existing['id'];
-        $category = (new CategoriesModel($this->db, $this->user))->saveCategory(['name'=>mb_substr($source['name'],0,100)]);
-        $this->db->run("UPDATE habit_categories SET $column=? WHERE id=?", [$id,$category]);
-        return $category;
+        return (new CategoriesModel($this->db,$this->user))->sourceCategory($folder,$id,$source['name'],create:true);
     }
 
     private function source(array $d): ?array

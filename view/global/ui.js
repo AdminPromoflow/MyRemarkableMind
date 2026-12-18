@@ -14,6 +14,7 @@ const S = {
   plannerMode: 'note',
   plannerPage: 0,
   plannerMonth: '',
+  plannerFilterTab: 'categories',
   plannerHiddenCategories: [],
   plannerCategoryOrder: [],
   plannerGroupOrder: [],

@@ -149,7 +149,10 @@ class MindSpaceEditors {
       if (index < 0) space.draft.cards.push(updated); else space.draft.cards[index] = updated;
       space.changed();
       if (!await space.save()) throw new Error(space.error || t('error_server'));
-      if (!S.sharedWorkspace) S.data.goals = (await api('data')).goals;
+      if (!S.sharedWorkspace) {
+        const {goals,calendar} = await api('data');
+        Object.assign(S.data,{goals,calendar});
+      }
       closeModal(); this.refresh();
     }); });
   }

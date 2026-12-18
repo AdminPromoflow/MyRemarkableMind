@@ -22,12 +22,21 @@ def run(owner, other, check):
     def read():
         return next(entry for entry in owner.data()['calendar']['tasks'] if entry['id'] == task['id'])
 
+    def usage(client=owner):
+        return {key: {row['id']: row['count'] for row in values}
+                for key, values in client.data()['calendar']['picker_usage'].items()}
+
     saved = read()
     primary = next(c['id'] for c in owner.data()['categories'] if c['source_folder_id'] == folder)
     check(saved['category_ids'] == [primary, custom, catalog] and saved['category_id'] == primary and saved['relationship_ids'] == people,
           'Folder, private and catalog categories and multiple My Life people persist once in a task')
     check({l['goal_id'] for l in owner.data()['goals']['links'] if l['kind'] == 'task' and l['id'] == task['id']} == set(goals),
           'Multiple goals coexist with categories and people')
+    stats = usage()
+    check(stats['category'][primary] == stats['category'][custom] == stats['goal'][goals[0]] == stats['relationship'][people[0]] == 1,
+          'A successful save counts each category, goal and person only once')
+    owner.request('saveCalendarEntry', dict(task, category_choices=choices, relationship_ids=people, goal_ids=goals))
+    check(usage() == stats, 'Editing without new links does not increase frequency')
     owner.request('deleteCategory', dict(id=custom), 422)
     owner.request('leaveCategory', dict(id=catalog), 422)
     for bad, status in [([foreign], 404), ([area], 404), ([group], 404), ([folder], 404), (['1'], 422), (None, 422)]:
@@ -36,6 +45,8 @@ def run(owner, other, check):
     for invalid in ['new', [False], ['none', 'default'], [None]]:
         owner.request('saveCalendarEntry', dict(task, category_choices=invalid), 422)
     check(read() == saved, 'Invalid selections roll back changes, and secondary categories remain protected')
+    owner.request('saveCalendarEntry', dict(task, category_choices=[f'category:{custom}', 'new'], new_category_name='Never persisted', goal_ids=[goals[1]], relationship_ids=[foreign]),404)
+    check(usage() == stats, 'Failed saves leave picker history unchanged')
     owner.request('saveCalendarEntry', dict(task, name='Legacy edit', category_choice=choices[0]))
     check(read()['category_ids'] == saved['category_ids'] and read()['relationship_ids'] == people,
           'Older clients preserve extra categories and people on unrelated edits')
@@ -48,5 +59,22 @@ def run(owner, other, check):
     cleared = read()
     check(cleared['category_id'] is None and not cleared['category_ids'] and not cleared['relationship_ids'], 'Clearing selections persists and archived people cannot be newly assigned')
     owner.request('saveCalendarEntry', dict(task, relationship_ids=people[1:], category_choices=choices))
+    owner.request('saveCalendarEntry', dict(task, goal_ids=goals[:1]))
+    stats = usage()
+    check(stats['category'][custom] == stats['goal'][goals[0]] == stats['relationship'][people[1]] == 2 and
+          stats['relationship'][people[0]] == 1 and people[1] not in usage(other).get('relationship',{}),
+          'Repeated assignments update all three personal lists without leaking across accounts')
+    same = create(owner,'folder','Family')
+    owner.request('saveCalendarEntry',dict(task,category_choices=[f'folder:{folder}', f'folder:{same}']))
+    check(len(set(read()['category_ids'])) == 2 and owner.data()['calendar']['picker_usage']['category'][0]['id'] == read()['category_ids'][1],
+          'Different folders with the same name remain distinct, and adding to an older task updates recency')
     owner.request('deleteCalendarTask', dict(id=task['id']))
     check(owner.request('lifeProfile', params={'id': people[1]})['parent_id'] == folder, 'Deleting a task keeps its nested My Life profiles')
+
+    board = owner.request('createMindSpaceItem', dict(kind='kanban', name='Call list', client_key=str(uuid.uuid4())))
+    card = dict(id=str(uuid.uuid4()), title='Call', description='', status='backlog', points=1, goal_ids=goals)
+    owner.request('saveMindSpaceItem',dict(id=board['id'], version=board['version'], content=dict(board['content'],cards=[card])))
+    before = usage()['goal']
+    owner.request('saveCalendarEntry',dict(kind='habit',name='Weekly call',recurrence='pending',category_id=custom,
+                                         source_item_id=board['id'],source_card_key=card['id'],goal_ids=goals))
+    check(usage()['goal'] == before, 'Scheduling a card as a habit counts the same goal selection once')

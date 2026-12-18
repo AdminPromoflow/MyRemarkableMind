@@ -171,7 +171,7 @@ final class MindSpacesModel extends BaseModel
         $space = $this->space(true, (int) ($data['id'] ?? 0));
         $name = Validate::text($data, 'name', 120);
         $this->db->run('UPDATE mindspaces SET name=?,updated_at=UTC_TIMESTAMP() WHERE id=?', [$name, $space['id']]);
-        $this->db->run('UPDATE habit_categories SET name=? WHERE source_mindspace_id=? AND owner_user_id=?', [mb_substr($name,0,100),$space['id'],$this->uid()]);
+        (new CategoriesModel($this->db,$this->user))->sourceCategory(folder:false,sourceId:(int)$space['id'],sourceName:$name,create:false);
         return ['id' => $space['id'], 'name' => $name];
     }
 
@@ -327,7 +327,7 @@ final class MindSpacesModel extends BaseModel
         $this->db->run('UPDATE mindspace_items SET name=?,kind=?,content_json=?,version=version+1,updated_at=UTC_TIMESTAMP() WHERE id=?', [$name, self::boardKind($item['kind']), $content, $item['id']]);
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new GoalsModel($this->db, $this->user))->syncBoard((int) $item['id'], $data['content']['cards'] ?? [], json_decode($content,true));
         if (in_array($item['kind'], ['kanban','scrum'], true)) (new ActivityPriority($this->db, $this->user))->syncBoard((int) $item['id'], json_decode($content,true)['cards']);
-        if ($item['kind'] === 'folder') $this->db->run('UPDATE habit_categories SET name=? WHERE source_folder_id=? AND owner_user_id=?', [mb_substr($name,0,100),$item['id'],$this->uid()]);
+        if ($item['kind'] === 'folder') (new CategoriesModel($this->db,$this->user))->sourceCategory(folder:true,sourceId:(int)$item['id'],sourceName:$name,create:false);
         return $this->response($this->item((int) $item['id']));
     }
 

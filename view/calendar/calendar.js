@@ -242,13 +242,14 @@ function bindPlannerSchedule(form) {
 function plannerForm(entry = null, defaults = {}) {
   const value = entry || defaults, kind = entry?.kind || defaults.kind || 'task';
   const canDelete = entry && (kind === 'task' || entry.permission === 'owner');
+  const selectionsAvailable = S.data.calendar?.selections_available !== false;
   openModal(entry ? 'planner_edit' : 'planner_add', `<form id="planner-form">
     ${entry ? `<input type="hidden" name="id" value="${entry.id}">` : ''}
     ${field('name','planner_kind','text',value.name || '',{required:true,maxlength:190})}
     <fieldset class="planner-kind"><legend>${t('planner_activity_type')}</legend><div>${['habit','task'].map(v=>`<label><input type="radio" name="kind" value="${v}" ${v === kind ? 'checked' : ''} ${entry ? 'disabled' : ''}><span>${icon(v === 'habit' ? 'habits' : 'calendar')}<strong>${t('planner_'+v)}</strong><small>${t('planner_'+v+'_hint')}</small></span></label>`).join('')}</div></fieldset>
     ${plannerCategoryFields(value,!!entry)}
     ${goalPicker({...value,kind})}
-    ${relationshipPicker(value.relationship_ids)}
+    ${selectionsAvailable ? relationshipPicker(value.relationship_ids) : `<p class="field-help">${t('planner_selections_setup')}</p>`}
     ${activityPriorityFields(value)}
     ${plannerPendingField(value)}
     ${plannerScheduleFields(value,entry && kind === 'habit' && entry.recurrence === 'once' ? null : kind)}
@@ -263,12 +264,7 @@ function plannerForm(entry = null, defaults = {}) {
   bindPlannerSchedule(form);
   bindHabitExceptions(form);
   bindActivityPickers(form);
-  const auto = $('[data-default-category] input:checked',form);
-  if (auto) auto.setAttribute('data-auto-category','');
-  syncPlannerCategories(form);
-  form.addEventListener('change',event => {
-    if (event.target.name === 'kind') syncPlannerCategories(form);
-  });
+  bindPlannerCategories(form,value);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     const submit=$('[type=submit]',form), errorBox=$('.form-error',form);
@@ -280,8 +276,8 @@ function plannerForm(entry = null, defaults = {}) {
     data.schedule_days=fields.getAll('schedule_days').map(Number);
     data.goal_ids=fields.getAll('goal_ids').map(Number);
     const choices = activityChecked($('[data-activity-picker=category_choices]',form)).map(input => input.value);
-    if (data.kind === 'habit') {
-      data.category_choice = choices[0] || 'default';
+    if (data.kind === 'habit' || !selectionsAvailable) {
+      data.category_choice = choices[0] || (data.kind === 'habit' ? 'default' : 'none');
       delete data.category_choices;
       delete data.relationship_ids;
     } else {
@@ -354,6 +350,7 @@ function plannerEntryKey(entry) { return `${entry.kind}:${entry.id}${entry.unfin
 
 const PLANNER_UNFINISHED_CATEGORY = 'unfinished';
 const PLANNER_UNFINISHED_COLOR = '#B77943';
+const PLANNER_FILTER_TABS = {categories:'categories',goals:'goals_label',relationships:'planner_relationships'};
 
 // Keep the original occurrence date so completing an overdue task records the right day.
 function plannerUnfinishedEntries() {
@@ -423,6 +420,12 @@ function plannerCategoryColors() {
   const entries = [...categories].sort(([a],[b]) => a === 'none' ? -1 : b === 'none' ? 1 : a.localeCompare(b,'en',{numeric:true}));
   const signature = JSON.stringify(entries);
   if (plannerColorCache.signature === signature) return plannerColorCache.colors;
+  const colors = plannerFilterColors(entries);
+  plannerColorCache = {signature,colors};
+  return colors;
+}
+
+function plannerFilterColors(entries) {
   const normalize = color => /^#[0-9a-f]{6}$/i.test(color || '') ? color.toUpperCase() : null;
   const reserved = new Set(entries.map(([,color]) => normalize(color))), used = new Set(['#87947A',PLANNER_UNFINISHED_COLOR]);
   const palette = ['#C75B7A','#498FB5','#E0A33F','#6AA56B','#9270BE','#DA7950','#42A59E','#BD6AA4','#889C41','#657EC5','#B58554','#499C81'];
@@ -440,15 +443,18 @@ function plannerCategoryColors() {
     }
     colors.set(key,color); used.add(color);
   }
-  plannerColorCache = {signature,colors};
   return colors;
 }
 
-function plannerEntryCategory(entry, key = plannerCategoryKey(entry)) {
+function plannerCategoryName(entry,key) {
   const category = [...(S.data.categories || []),...(S.data.category_catalog || [])].find(item => String(item.id) === key);
   // Shared habits carry their category name and color even outside the personal catalog.
+  return (category ? categoryName(category) : habitCategory(entry)) || t('planner_no_category');
+}
+
+function plannerEntryCategory(entry, key = activityCategoryKeys(entry)[0]) {
   return {
-    name:(category ? categoryName(category) : habitCategory(entry)) || t('planner_no_category'),
+    name:plannerCategoryName(entry,key),
     color:plannerCategoryColors().get(key) || '#B8A4D4',
   };
 }
@@ -457,17 +463,61 @@ function plannerEntryColor(entry) {
   return plannerEntryCategory(entry).color;
 }
 
+// Keep the palette stable across dates and resolve each activity's links once per data snapshot.
+let plannerLinkedCache;
+function plannerLinkedCatalog() {
+  const goals = S.plannerFilterTab === 'goals';
+  const items = goals ? S.data.goals?.items : S.data.life?.profiles;
+  const links = S.data.goals?.links;
+  const cache = plannerLinkedCache;
+  if (cache && cache.tab === S.plannerFilterTab && cache.items === items && cache.count === items?.length
+    && cache.links === links && cache.language === S.language) return cache;
+  const options = new Map();
+  for (const item of items || []) {
+    if (!goals && (item.permission !== 'owner' || item.category_key !== 'relationship' || item.profile_kind === 'group')) continue;
+    options.set(String(goals ? item.id : item.item_id),{name:item.name});
+  }
+  const colors = plannerFilterColors([...options.keys()].sort((a,b) => a-b).map(key => [key,null]));
+  for (const [key,color] of colors) options.get(key).color = color;
+  options.set('none',{name:t(goals ? 'planner_no_goal' : 'planner_no_relationship'),color:'#87947A'});
+  plannerLinkedCache = {tab:S.plannerFilterTab,items,count:items?.length,links,language:S.language,options,goalsByEntry:new Map()};
+  return plannerLinkedCache;
+}
+
+function plannerFilterKeys(entry) {
+  if (S.plannerFilterTab === 'categories') return activityCategoryKeys(entry);
+  const {options,goalsByEntry} = plannerLinkedCatalog();
+  let ids = entry.relationship_ids || [];
+  if (S.plannerFilterTab === 'goals') {
+    const key = `${entry.kind || 'task'}:${entry.id}`;
+    if (!goalsByEntry.has(key)) goalsByEntry.set(key,goalIdsForEntry(entry.kind ? entry : {...entry,kind:'task'}));
+    ids = goalsByEntry.get(key);
+  }
+  const keys = ids.map(String).filter(key => options.has(key));
+  return keys.length ? keys : ['none'];
+}
+
+function plannerFilterOption(entry,key) {
+  return S.plannerFilterTab === 'categories' ? plannerEntryCategory(entry,key) : plannerLinkedCatalog().options.get(key);
+}
+
 function plannerCategoryKey(entry) {
-  // Keep one row and use the first visible category for its flag and group.
-  const keys = activityCategoryKeys(entry);
+  // Keep one row and use the first visible option for its marker and group.
+  const keys = plannerFilterKeys(entry);
   return keys.find(key => !S.plannerHiddenCategories.includes(key)) || keys[0];
 }
 
-function plannerCategoryStorageKey() {
-  return `planner-category-selection:${new URL(location.href).pathname}:${S.user.id}`;
+function plannerCategoryStorageKey(tab = S.plannerFilterTab) {
+  // Preserve the original key for existing category selections.
+  const base = `planner-category-selection:${new URL(location.href).pathname}:${S.user.id}`;
+  return tab === 'categories' ? base : base+':'+tab;
 }
 
-function restorePlannerCategorySelection() {
+function restorePlannerCategorySelection(tab) {
+  if (!tab && S.user) {
+    try { tab = localStorage.getItem(plannerCategoryStorageKey('categories')+':tab'); } catch {}
+  }
+  S.plannerFilterTab = Object.hasOwn(PLANNER_FILTER_TABS,tab) ? tab : 'categories';
   const read = (suffix, pattern = /^(?:none|unfinished|[1-9][0-9]*)$/) => {
     if (!S.user) return [];
     try {
@@ -500,14 +550,14 @@ function plannerCategoryRanks(keys) {
 
 function plannerFilterCategories(entries = plannerSheetEntries(S.date), date = S.date) {
   const categories = new Map();
-  // Use the day's unfiltered entries so a deselected category can be enabled again.
+  // Use the unfiltered sheet so a deselected option can be enabled again.
   for (const entry of entries) {
-    for (const key of activityCategoryKeys(entry)) {
-      if (!categories.has(key)) categories.set(key,plannerEntryCategory(entry,key));
+    for (const key of plannerFilterKeys(entry)) {
+      if (!categories.has(key)) categories.set(key,{...plannerFilterOption(entry,key)});
       if (!entry.unfinished_date && !plannerTime(entry)) categories.get(key).hasUntimed = true;
     }
   }
-  if (date === today()) categories.set(PLANNER_UNFINISHED_CATEGORY,{name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR});
+  if (S.plannerFilterTab === 'categories' && date === today()) categories.set(PLANNER_UNFINISHED_CATEGORY,{name:t('planner_unfinished'),color:PLANNER_UNFINISHED_COLOR});
   const rank = plannerCategoryRanks(S.plannerCategoryOrder);
   return [...categories].map(([key,category]) => ({key,...category})).sort((a,b) => rank(a.key)-rank(b.key) || a.name.localeCompare(b.name,S.language));
 }
@@ -538,19 +588,34 @@ function plannerGroupedEntries(date, entries) {
 function plannerNoteEntries(date) {
   // An overdue occurrence belongs to both filters, but occupies only one row.
   return plannerGroupedEntries(date,plannerSheetEntries(date)).filter(entry => !S.plannerHiddenCategories.includes(plannerCategoryKey(entry))
-    || (entry.unfinished_date && !S.plannerHiddenCategories.includes(PLANNER_UNFINISHED_CATEGORY)));
+    || (S.plannerFilterTab === 'categories' && entry.unfinished_date && !S.plannerHiddenCategories.includes(PLANNER_UNFINISHED_CATEGORY)));
 }
 
 function plannerFlagIcon() {
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="flag-cloth" d="M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0Z"/><path class="flag-pole" d="M5 3v18"/></svg>';
 }
 
+function plannerFilterIcon() {
+  if (S.plannerFilterTab === 'goals') return icon('goals');
+  if (S.plannerFilterTab === 'relationships') return icon('profile');
+  return plannerFlagIcon();
+}
+
+function plannerFilterTabs() {
+  return `<div class="planner-filter-tabs" role="tablist" aria-label="${esc(t('planner_filter_by'))}">
+    ${Object.entries(PLANNER_FILTER_TABS).map(([tab,label]) => {
+      const active = S.plannerFilterTab === tab;
+      return `<button type="button" role="tab" id="planner-filter-${tab}" data-action="planner-filter-tab" data-filter-tab="${tab}" aria-selected="${active}" aria-controls="planner-filter-panel" tabindex="${active ? 0 : -1}">${esc(t(label))}</button>`;
+    }).join('')}
+  </div>`;
+}
+
 function plannerCategoryFilters() {
   const categories = plannerFilterCategories();
   const arrow = direction => `<button type="button" class="planner-category-scroll" data-action="planner-categories-${direction}" aria-label="${esc(t(`planner_categories_${direction}`))}" aria-controls="planner-category-filters" hidden disabled>${icon('chevron',direction === 'left' ? 'flip' : '')}</button>`;
   const grip = categories.length > 1 ? `<span class="planner-category-grip" aria-hidden="true" title="${esc(t('planner_category_drag_hint'))}">⠿</span>` : '';
-  return `<div class="planner-category-bar">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters" role="group" aria-label="${esc(t('planner_filter_category'))}">
-    ${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title="${esc(category.name)}">${category.key === PLANNER_UNFINISHED_CATEGORY ? icon('clock') : plannerFlagIcon()}<span class="planner-category-name">${esc(category.name)}</span>${grip}</button>`).join('')}
+  return `<div class="planner-category-bar" id="planner-filter-panel" role="tabpanel" aria-labelledby="planner-filter-${S.plannerFilterTab}">${arrow('left')}<div class="planner-category-filters" id="planner-category-filters">
+    ${categories.map(category => `<button type="button" class="planner-category-filter" data-action="planner-filter-category" data-category="${category.key}" style="--planner-color:${category.color}" aria-pressed="${!S.plannerHiddenCategories.includes(category.key)}" aria-controls="planner-note-entries" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" title="${esc(category.name)}">${category.key === PLANNER_UNFINISHED_CATEGORY ? icon('clock') : plannerFilterIcon()}<span class="planner-category-name">${esc(category.name)}</span>${grip}</button>`).join('')}
     </div>${arrow('right')}</div>`;
 }
 
@@ -621,14 +686,17 @@ function plannerNoteSchedule(entry, measure = false) {
 function plannerNoteRow(entry, date, lines = 1, measure = false, number = 1) {
   date = entry.unfinished_date || date;
   const isHabit = entry.kind === 'habit', key = plannerEntryKey(entry);
-  const category = plannerEntryCategory(entry), tooltipId = `planner-category-${key.replaceAll(':','-')}`;
-  if (!measure && entry.category_ids?.length > 1) category.name = activityCategoryKeys(entry).map(id => plannerEntryCategory(entry,id).name).join(' · ');
+  const category = plannerFilterOption(entry,plannerCategoryKey(entry)), tooltipId = `planner-category-${key.replaceAll(':','-')}`;
+  const keys = measure ? [] : plannerFilterKeys(entry);
+  const names = keys.length < 2 ? category.name : keys.map(id =>
+    S.plannerFilterTab === 'categories' ? plannerCategoryName(entry,id) : plannerFilterOption(entry,id).name).join(' · ');
+  const label = S.plannerFilterTab === 'categories' ? 'category' : PLANNER_FILTER_TABS[S.plannerFilterTab];
   const edit = isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit';
   const disabled = date > today() || (isHabit && entry.permission === 'viewer');
   return `<div class="planner-note-row ${entry.completed ? 'is-done' : ''}" ${entry.unfinished_date ? 'data-planner-unfinished' : ''} style="--planner-color:${category.color};--note-lines:${lines}" ${measure ? 'data-note-measure' : `data-note-entry="${key}"`}>
     <span class="planner-note-number">${number}</span>
     ${measure ? '<span class="planner-note-check"></span>' : `<button class="planner-note-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress')+': '+entry.name)}" aria-pressed="${entry.completed}" ${disabled ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
-    <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t('category'))}" aria-describedby="${tooltipId}">${plannerFlagIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(category.name)}</span>`}</span>
+    <span class="planner-note-category">${measure ? '' : `<button type="button" class="planner-note-flag" aria-label="${esc(t(label))}" aria-describedby="${tooltipId}">${plannerFilterIcon()}</button><span class="planner-note-category-tooltip" role="tooltip" id="${tooltipId}">${esc(names)}</span>`}</span>
     ${measure ? `<span class="planner-note-name">${esc(entry.name)}</span>` : `<button class="planner-note-name" data-action="${edit}" data-id="${entry.id}" data-date="${date}" ${entry.unfinished_date ? '' : `title="${esc(t('planner_drag_hint'))}"`}>${esc(entry.name)}</button>`}
     ${plannerDiagramReturn(entry,measure)}
     ${plannerNoteSchedule(entry,measure)}
@@ -642,7 +710,8 @@ function plannerNoteSheet() {
   const filters = plannerCategoryFilters(), entries = plannerNoteEntries(S.date);
   return `<button class="planner-note-back" data-action="planner-calendar-toggle" aria-label="${esc(t('planner_open_month'))}" title="${esc(t('planner_open_month'))}">${icon('chevron','flip')}</button>
     <time class="planner-note-date" datetime="${S.date}">${esc(fmt(S.date,{day:'numeric',month:'short',year:'numeric'}))}</time>
-    <h2 class="planner-note-title" id="planner-note-title" tabindex="-1">Tareas</h2>
+    <h2 class="planner-note-title" id="planner-note-title" tabindex="-1">${esc(t('planner_sheet_title'))}</h2>
+    ${plannerFilterTabs()}
     ${filters}
     <div class="planner-note-lines" id="planner-note-entries" aria-live="polite" aria-label="${esc(fmt(S.date,{dateStyle:'full'}))}"></div>
     <div class="planner-note-measure" aria-hidden="true">${entries.map((entry,index) => plannerNoteRow(entry,S.date,1,true,index+1)).join('')}</div>
@@ -705,7 +774,7 @@ function plannerPendingsPage() {
 
 class CalendarPage extends PageController {
   constructor() {
-    super(['date-prev','date-next','today','pick-date','calendar-date','planner-calendar-toggle','planner-month-prev','planner-month-next','planner-note-date','planner-note-prev','planner-note-next','planner-filter-category','planner-categories-left','planner-categories-right','planner-schedule-details','planner-add','planner-edit','planner-delete','planner-delete-habit','planner-edit-habit','planner-complete','planner-open-diagram']);
+    super(['date-prev','date-next','today','pick-date','calendar-date','planner-calendar-toggle','planner-month-prev','planner-month-next','planner-note-date','planner-note-prev','planner-note-next','planner-filter-tab','planner-filter-category','planner-categories-left','planner-categories-right','planner-schedule-details','planner-add','planner-edit','planner-delete','planner-delete-habit','planner-edit-habit','planner-complete','planner-open-diagram']);
     for (const type of ['pointerover','focusin']) document.addEventListener(type,event => {
       const schedule = event.target.closest?.('.planner-note-schedule');
       if (schedule && !schedule.contains(event.relatedTarget)) schedule.classList.remove('is-dismissed');
@@ -721,6 +790,14 @@ class CalendarPage extends PageController {
       if (event.key === 'Escape' && this.drag) { event.preventDefault(); this.cancelDrag(); return; }
       if (event.key === 'Escape') {
         $$('.planner-note-schedule').forEach(schedule => schedule.classList.add('is-dismissed'));
+      }
+      if (event.target.matches?.('.planner-filter-tabs [role=tab]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+        event.preventDefault();
+        const tabs = $$('.planner-filter-tabs [role=tab]');
+        const index = tabs.indexOf(event.target) + (event.key === 'ArrowRight' ? 1 : -1);
+        const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs[(index+tabs.length)%tabs.length];
+        next.click();
+        return;
       }
       const filter = event.target.closest?.('.planner-category-filter');
       if (filter && event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
@@ -1036,6 +1113,17 @@ class CalendarPage extends PageController {
       const filters = $('.planner-category-filters');
       if (filters) filters.scrollBy({left:(action.endsWith('right') ? 1 : -1) * Math.max(100,filters.clientWidth * .75),
         behavior:typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      return;
+    }
+    if (action === 'planner-filter-tab') {
+      const tab = el.dataset.filterTab;
+      if (!Object.hasOwn(PLANNER_FILTER_TABS,tab) || tab === S.plannerFilterTab || this.isEditing()) return;
+      restorePlannerCategorySelection(tab);
+      try { if (S.user) localStorage.setItem(plannerCategoryStorageKey('categories')+':tab',tab); } catch {}
+      S.plannerCategoryScroll = 0;
+      S.plannerPage = 0;
+      render();
+      $('#planner-filter-'+tab)?.focus({preventScroll:true});
       return;
     }
     if (action === 'planner-filter-category') {
