@@ -133,8 +133,19 @@ def reverse_sync(owner, other, guest, check):
     check(current() == before and not any(c['task_id'] in [task, future] for c in owner.data()['calendar']['completions']),
           'A future activity rejects an entire branch checkbox edit without partial diagram or calendar writes')
     owner.request('saveCalendarEntry', dict(base, id=future, recurrence='pending', source_node_key=future_key))
-    owner.request('saveDiagram', payload({future_key: True}), 422)
-    check(current() == before, 'Pending tasks cannot acquire fictitious dated completions from a diagram')
+    saved = owner.request('saveDiagram', payload({future_key: True}))
+    check(saved['planner_updates'] == [dict(kind='task', id=future, pending_completed_on=today)]
+          and next(n for n in current()['nodes'] if n['id'] == future_key)['checkbox'] is True
+          and not any(c['task_id'] == future for c in owner.data()['calendar']['completions']),
+          'A pending task checked from a diagram stays undated and has no scheduled occurrence')
+    owner.request('completeCalendarTask', dict(id=future, pending=True, completed=False))
+    check(next(n for n in current()['nodes'] if n['id'] == future_key)['checkbox'] is False,
+          'Unchecking in Pendings also unchecks the linked diagram')
+    owner.request('completeCalendarTask', dict(id=future, pending=True, completed=True))
+    saved = owner.request('saveDiagram', payload({future_key: False}))
+    check(saved['planner_updates'] == [dict(kind='task', id=future, pending_completed_on=None)]
+          and next(e for e in owner.data()['calendar']['tasks'] if e['id'] == future)['pending_completed_on'] is None,
+          'Unchecking in the diagram also reopens the pending task')
 
     owner.request('complete', dict(habit_id=habit, date=yesterday, amount=3, note='Yesterday'))
     check(next(n for n in current()['nodes'] if n['id'] == habit_key)['checkbox'] is False,

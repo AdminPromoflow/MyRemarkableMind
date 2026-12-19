@@ -1,5 +1,11 @@
 # Instalar en Hostinger
 
+## Relaciones en las tareas — 18 de diciembre de 2026
+
+El formulario de la agenda publicada ocultaba **Relationships** porque la base de datos llegaba hasta la migración 038. Se verificaron las 38 versiones anteriores y se aplicaron y registraron en phpMyAdmin `039_task_selections.sql` y `040_activity_picker_usage.sql`. La primera habilita las categorías adicionales y los vínculos con personas de My Life. La segunda inicializó el historial de los selectores con 26 registros de uso.
+
+Las 40 versiones y sus sumas de comprobación coinciden con el proyecto. Se verificaron las tres tablas nuevas y sus cinco claves foráneas. Los conteos se mantuvieron en 63 tareas, 20 hábitos, 1 perfil y 13 metas. En Chrome se abrió **Relationships** al crear y editar una tarea y se comprobó el formulario **New relationship** sin guardar datos de prueba. Para actualizar una pestaña anterior al cambio, guarda primero cualquier borrador y recarga la página.
+
 ## Guardado de elementos del diagrama — 11 de diciembre de 2026
 
 Corregido en Hostinger el error `error_database` al añadir elementos al diagrama. El código publicado consultaba y guardaba `diagram_nodes.web_url`, pero la base `u348170507_habits` solo tenía las migraciones 001–037 y esa columna no existía.

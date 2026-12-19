@@ -125,6 +125,11 @@ final class CalendarModel extends BaseModel
         $values = [$name,$description,$repeat,$days,$time,$start,$end,$rule,$category,$endTime];
         if ($id) {
             $this->db->run('UPDATE calendar_tasks SET name=?,description=?,recurrence=?,schedule_days=?,scheduled_time=?,start_date=?,end_date=?,recurrence_rule=?,category_id=?,end_time=? WHERE id=? AND owner_user_id=?', [...$values,$id,$this->uid()]);
+            if ($repeat !== 'pending' && !empty($old['pending_completed_on'])) {
+                // Keep the actual completion in the history, never move it to the new start date.
+                $this->db->run('INSERT IGNORE INTO calendar_task_completions(task_id,completed_on) VALUES (?,?)', [$id,$old['pending_completed_on']]);
+                $this->db->run('UPDATE calendar_tasks SET pending_completed_on=NULL WHERE id=? AND owner_user_id=?', [$id,$this->uid()]);
+            }
         } else {
             $this->db->run('INSERT INTO calendar_tasks(name,description,recurrence,schedule_days,scheduled_time,start_date,end_date,recurrence_rule,category_id,end_time,owner_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [...$values,$this->uid()]);
             $id = $this->db->id();
@@ -242,17 +247,30 @@ final class CalendarModel extends BaseModel
         );
     }
 
-    public function complete(array $d): void
+    public function complete(array $d): ?string
     {
-        (new PlannerDiagramSync($this->db, $this->user))->lockActivity('calendar_tasks', (int) ($d['id'] ?? 0));
+        $diagrams = new PlannerDiagramSync($this->db, $this->user);
+        $diagrams->lockActivity('calendar_tasks', (int) ($d['id'] ?? 0));
         $task = $this->task((int) ($d['id'] ?? 0));
-        $date = Validate::date($d['date'] ?? $this->today());
-        if ($date > $this->today() || !Schedule::occurs($task, $date)) fail('error_date');
         if (!is_bool($d['completed'] ?? null)) fail('error_validation');
-        if ($d['completed']) $this->db->run('INSERT IGNORE INTO calendar_task_completions(task_id,completed_on) VALUES (?,?)', [$task['id'],$date]);
-        else $this->db->run('DELETE FROM calendar_task_completions WHERE task_id=? AND completed_on=?', [$task['id'],$date]);
+        // Reject stale clicks after another tab schedules or unschedules the task.
+        $pending = $task['recurrence'] === 'pending';
+        if (($d['pending'] ?? false) !== $pending) fail('error_date');
+        $completedOn = null;
+        if ($pending) {
+            if (isset($d['date'])) fail('error_date');
+            if (!array_key_exists('pending_completed_on',$task)) fail('planner_pending_setup',503);
+            $completedOn = $d['completed'] ? ($task['pending_completed_on'] ?? $this->today()) : null;
+            $this->db->run('UPDATE calendar_tasks SET pending_completed_on=? WHERE id=? AND owner_user_id=?', [$completedOn,$task['id'],$this->uid()]);
+        } else {
+            $date = Validate::date($d['date'] ?? $this->today());
+            if ($date > $this->today() || !Schedule::occurs($task, $date)) fail('error_date');
+            if ($d['completed']) $this->db->run('INSERT IGNORE INTO calendar_task_completions(task_id,completed_on) VALUES (?,?)', [$task['id'],$date]);
+            else $this->db->run('DELETE FROM calendar_task_completions WHERE task_id=? AND completed_on=?', [$task['id'],$date]);
+        }
         if ($d['completed']) (new PlannerCardSync($this->db, $this->user))->complete($task);
-        (new PlannerDiagramSync($this->db, $this->user))->setCheckbox($task, $d['completed']);
+        $diagrams->setCheckbox($task, $d['completed']);
+        return $completedOn;
     }
 
     public function delete(array $d): void

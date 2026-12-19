@@ -639,10 +639,20 @@ function plannerDiagramReturn(entry, measure = false) {
     <span class="diagram-link-direction" aria-hidden="true">←</span></button></span>`;
 }
 
+function plannerPendingCheck(entry, group = 'category') {
+  const checked = !!entry.pending_completed_on;
+  return `<button type="button" class="planner-pending-check" role="checkbox" id="pending-check-${entry.id}-${group}"
+    data-action="planner-complete" data-pending="true" data-id="${entry.id}" aria-checked="${checked}"
+    aria-label="${esc(t('planner_pending_check',{name:entry.name}))}" title="${esc(t(checked ? 'planner_pending_undo' : 'planner_pending_done'))}">
+    <span>${checked ? icon('check') : ''}</span></button>`;
+}
+
 function plannerEntry(entry, date, compact = false) {
   const isHabit = entry.kind === 'habit', color = plannerEntryColor(entry);
-  return `<article class="planner-entry ${entry.completed ? 'is-done' : ''} ${isHabit ? 'is-habit' : 'is-task'} ${compact ? 'compact' : ''}" style="--planner-color:${color}">
-    ${compact ? '' : `<button class="planner-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress') + ': ' + entry.name)}" aria-pressed="${entry.completed}" ${date > today() ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
+  const pending = !isHabit && entry.recurrence === 'pending';
+  const completed = pending ? !!entry.pending_completed_on : entry.completed;
+  return `<article class="planner-entry ${completed ? 'is-done' : ''} ${isHabit ? 'is-habit' : 'is-task'} ${compact ? 'compact' : ''}" style="--planner-color:${color}">
+    ${pending ? plannerPendingCheck(entry) : compact ? '' : `<button class="planner-check" data-action="${isHabit ? 'toggle-habit' : 'planner-complete'}" data-id="${entry.id}" data-date="${date}" aria-label="${esc(t('record_progress') + ': ' + entry.name)}" aria-pressed="${entry.completed}" ${date > today() ? 'disabled' : ''}>${entry.completed ? icon('check') : ''}</button>`}
     <button class="planner-entry-content" data-action="${isHabit ? (entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail') : 'planner-edit'}" data-id="${entry.id}" data-date="${date}"><strong>${esc(entry.name)}</strong><span>${entry.scheduled_time ? entry.scheduled_time.slice(0,5) + ' · ' : ''}${t('planner_'+entry.kind)}</span></button>${plannerDiagramReturn(entry)}${activityPriorityFlags(entry)}${isHabit && !compact ? habitSkipButton(entry,date) : ''}
   </article>`;
 }
@@ -754,21 +764,30 @@ function plannerPendingEntries() {
   ].filter(entry => entry.recurrence === 'pending').sort((a,b) => a.name.localeCompare(b.name,S.language));
 }
 
+function plannerPendingRow(entry, group) {
+  const task = entry.kind === 'task', done = task && entry.pending_completed_on;
+  const edit = task ? 'planner-edit' : entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail';
+  const caption = done ? t('planner_pending_completed',{date:fmt(done,{dateStyle:'medium'})}) : t('planner_'+entry.kind);
+  return `<div class="planner-pending-row${done ? ' is-done' : ''}">
+    ${task ? plannerPendingCheck(entry,group) : icon('habits')}
+    <button type="button" class="planner-pending-entry" data-action="${edit}" data-id="${entry.id}">
+      <span><strong>${esc(entry.name)}</strong><small>${esc(caption)}</small></span>${activityPriorityFlags(entry,false)}${icon('chevron')}
+    </button>
+  </div>`;
+}
+
 function plannerPendingsPage() {
   const groups = new Map();
   for (const entry of plannerPendingEntries()) {
     for (const key of activityCategoryKeys(entry)) {
-      if (!groups.has(key)) groups.set(key,{...plannerEntryCategory(entry,key),entries:[]});
+      if (!groups.has(key)) groups.set(key,{key,...plannerEntryCategory(entry,key),entries:[]});
       groups.get(key).entries.push(entry);
     }
   }
   const add = `<button class="btn primary" data-action="planner-add" data-pending="true">${icon('plus')}${t('planner_add')}</button>`;
   return renderTemplate('pendings', {
     heading:heading(t('planner_pendings'),t('planner_pendings_intro'),add),
-    content:groups.size ? [...groups.values()].sort((a,b) => a.name.localeCompare(b.name,S.language)).map(group => `<section class="planner-pending-group" style="--planner-color:${group.color}"><h2>${plannerFlagIcon()}<span>${esc(group.name)}</span><small>${group.entries.length}</small></h2><div class="planner-pending-list">${group.entries.map(entry => {
-      const edit = entry.kind === 'task' ? 'planner-edit' : entry.permission === 'owner' ? 'planner-edit-habit' : 'habit-detail';
-      return `<button type="button" class="planner-pending-entry" data-action="${edit}" data-id="${entry.id}">${icon(entry.kind === 'habit' ? 'habits' : 'calendar')}<span><strong>${esc(entry.name)}</strong><small>${t('planner_'+entry.kind)}</small></span>${activityPriorityFlags(entry,false)}${icon('chevron')}</button>`;
-    }).join('')}</div></section>`).join('') : empty('planner_no_pendings','planner_no_pendings_hint',add),
+    content:groups.size ? [...groups.values()].sort((a,b) => a.name.localeCompare(b.name,S.language)).map(group => `<section class="planner-pending-group" style="--planner-color:${group.color}"><h2>${plannerFlagIcon()}<span>${esc(group.name)}</span><small>${group.entries.length}</small></h2><div class="planner-pending-list">${group.entries.map(entry => plannerPendingRow(entry,group.key)).join('')}</div></section>`).join('') : empty('planner_no_pendings','planner_no_pendings_hint',add),
   });
 }
 
@@ -1163,6 +1182,19 @@ class CalendarPage extends PageController {
       if (S.busy) return;
       S.busy = true; el.disabled = true;
       try {
+        if (el.dataset.pending === 'true') {
+          const task = S.data.calendar.tasks.find(item => Number(item.id) === id && item.recurrence === 'pending');
+          if (!task) return;
+          await api('completeCalendarTask',{id,pending:true,completed:!task.pending_completed_on});
+          const scroll = $('#main')?.scrollTop;
+          await refresh();
+          const check = document.getElementById(el.id);
+          if (check) {
+            if (scroll) $('#main').scrollTop = scroll;
+            check.focus({preventScroll:true});
+          }
+          return;
+        }
         const entry = plannerEntries(el.dataset.date).find(e => e.kind === 'task' && Number(e.id) === id);
         if (entry) { await api('completeCalendarTask',{id,date:el.dataset.date,completed:!entry.completed}); await refresh(); }
       } finally { S.busy = false; if (el.isConnected) el.disabled = false; }

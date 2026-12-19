@@ -173,8 +173,17 @@ body.planner-is-dragging, body.planner-is-dragging * { cursor:grabbing !importan
 .planner-pending-group .flag-cloth { fill:currentColor; stroke:color-mix(in srgb,currentColor 75%,var(--ink)); stroke-width:1; stroke-linejoin:round; }
 .planner-pending-group .flag-pole { fill:none; stroke:color-mix(in srgb,currentColor 65%,var(--ink)); stroke-width:1.6; stroke-linecap:round; }
 .planner-pending-list { display:grid; gap:8px; }
-.planner-pending-entry { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:16px; border:1px solid var(--line); border-left:3px solid var(--planner-color); border-radius:10px; background:var(--surface); }
-.planner-pending-entry:hover { background:color-mix(in srgb,var(--planner-color) 10%,var(--surface)); }
+.planner-pending-row { display:flex; align-items:center; min-width:0; padding-left:5px; border:1px solid var(--line); border-left:3px solid var(--planner-color); border-radius:10px; background:var(--surface); }
+.planner-pending-row:hover { background:color-mix(in srgb,var(--planner-color) 10%,var(--surface)); }
+.planner-pending-row > .icon { flex:none; margin:0 12px; width:20px; height:20px; color:var(--muted); }
+.planner-pending-row.is-done strong { text-decoration:line-through; color:var(--muted); }
+.planner-pending-check { display:grid; flex:none; place-items:center; width:44px; height:44px; padding:0; border-radius:8px; }
+.planner-pending-check span { display:grid; place-items:center; width:21px; height:21px; border:2px solid color-mix(in srgb,var(--planner-color) 65%,var(--ink)); border-radius:6px; }
+.planner-pending-check[aria-checked=true] span { background:color-mix(in srgb,var(--planner-color) 67%,#24202b); border-color:transparent; color:white; }
+.planner-pending-check .icon { width:15px; height:15px; stroke-width:3; }
+.planner-pending-check:focus-visible, .planner-pending-entry:focus-visible { outline:2px solid var(--purple); outline-offset:-2px; }
+.planner-pending-check:disabled { opacity:.55; cursor:progress; }
+.planner-pending-entry { display:flex; align-items:center; gap:12px; flex:1; min-width:0; text-align:left; padding:16px 16px 16px 2px; border-radius:8px; }
 .planner-pending-entry > span { min-width:0; flex:1; }
 .planner-pending-entry > .icon { flex:none; width:18px; height:18px; color:var(--muted); }
 .planner-pending-entry strong { display:block; font-size:.9375rem; font-weight:500; overflow-wrap:anywhere; white-space:pre-wrap; }

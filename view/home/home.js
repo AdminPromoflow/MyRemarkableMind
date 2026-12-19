@@ -1533,7 +1533,10 @@ class HomePage extends PageController {
       const diagram = await this.makeRequest('saveDiagram', data);
       if (generation !== this.generation) return;
       for (const update of diagram.planner_updates || []) {
-        if (update.kind === 'task') {
+        if (update.kind === 'task' && 'pending_completed_on' in update) {
+          const task = S.data.calendar.tasks.find(entry => Number(entry.id) === update.id);
+          if (task) task.pending_completed_on = update.pending_completed_on;
+        } else if (update.kind === 'task') {
           S.data.calendar.completions = (S.data.calendar.completions || []).filter(record => Number(record.task_id) !== update.id || record.completed_on !== update.date);
           if (update.completed) S.data.calendar.completions.push({task_id:update.id,completed_on:update.date});
         } else if (update.kind === 'habit') {

@@ -23,6 +23,7 @@ final class PlannerDiagramSync extends BaseModel
                 $date = $this->date($entry);
                 $complete = $date !== null && $date <= $this->today() && Schedule::occurs($entry, $date)
                     && ($kind !== 'habit' || $entry['status'] === 'active') && (bool) $entry['planner_checked'];
+                if ($kind === 'task' && $entry['recurrence'] === 'pending') $complete = !empty($entry['pending_completed_on']);
                 $diagram = $entry['source_diagram_id']; $key = $entry['source_node_key'];
                 $states[$diagram][$key] = ($states[$diagram][$key] ?? true) && $complete;
             }
@@ -46,6 +47,11 @@ final class PlannerDiagramSync extends BaseModel
             foreach ($entries as $entry) {
                 if (!array_key_exists($entry['source_node_key'], $changes)) continue;
                 $checked = $changes[$entry['source_node_key']];
+                if ($kind === 'task' && $entry['recurrence'] === 'pending') {
+                    $completedOn = (new CalendarModel($this->db, $this->user))->complete(['id'=>$entry['id'], 'pending'=>true, 'completed'=>$checked]);
+                    $updates[] = ['kind'=>'task','id'=>(int) $entry['id'],'pending_completed_on'=>$completedOn];
+                    continue;
+                }
                 $date = $this->date($entry);
                 if ($date === null || $date > $this->today() || !Schedule::occurs($entry, $date)) fail('error_date');
                 if ($kind === 'task') {

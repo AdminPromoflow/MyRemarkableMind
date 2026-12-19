@@ -24,6 +24,17 @@ test('goals count actual completions, multiple dates, and only fulfilled habit t
   assert.equal(selected.total,2);assert.equal(selected.contributions,2);
   assert.equal(goalsReport({start:'2026-12-01',end:'2026-12-31'})[0].contributions,0);
 });
+test('a checked pending task contributes only on its actual completion date and can be reopened',()=>{
+  const data=fixture();
+  const task={id:7,name:'Call',recurrence:'pending',start_date:null,pending_completed_on:'2026-11-25',category_ids:[2,3]};
+  data.calendar.tasks=[task];
+  data.goals.links=[{goal_id:1,kind:'task',id:7}];
+  assert.equal(goalsReport()[0].contributions,1);
+  assert.equal(goalsReport({start:'2026-11-25',end:'2026-11-25',category:'3'})[0].contributions,1);
+  assert.equal(goalsReport({start:'2026-11-26',end:'2026-11-27'})[0].contributions,0);
+  task.pending_completed_on=null;
+  assert.equal(goalsReport()[0].contributions,0);
+});
 test('a scheduled board card contributes once, based on recorded task dates',()=>{
   const data=fixture();
   data.calendar.tasks=[{id:1,name:'Scheduled exercise',source_item_id:5,source_card_key:'card'}];

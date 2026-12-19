@@ -87,7 +87,7 @@ def run(owner, other, guest, check):
     for tid in [task_id, weekly, monthly, yearly]: owner.request('deleteCalendarTask', {'id':tid})
     check(not any(c['task_id'] in [task_id,weekly,monthly,yearly] for c in owner.data()['calendar']['completions']), 'Deleting recurring tasks also removes their completion records')
     test_schedule_range(owner, check)
-    test_categories(owner, other, task, check)
+    test_categories(owner, other, guest, task, check)
 
 
 def test_schedule_range(owner, check):
@@ -127,7 +127,7 @@ def test_schedule_range(owner, check):
         owner.request('deleteCalendarTask' if kind == 'task' else 'deleteHabit', {'id':created})
 
 
-def test_categories(owner, other, task, check):
+def test_categories(owner, other, guest, task, check):
     import uuid
     def folder(client, name, parent=None):
         return client.request('createMindSpaceItem',dict(kind='folder',name=name,parent_id=parent,client_key=str(uuid.uuid4())))
@@ -192,11 +192,41 @@ def test_categories(owner, other, task, check):
         complete_action = 'completeCalendarTask' if kind == 'task' else 'complete'
         complete_data = {'id':created, 'date':today, 'completed':True} if kind == 'task' else {'habit_id':created, 'date':today, 'amount':1}
         owner.request(complete_action, complete_data, 422)
+        if kind == 'task':
+            toggle = dict(id=created, pending=True, completed=True)
+            guest.request(complete_action, toggle, 401)
+            owner.request(complete_action, toggle, 419, csrf=False)
+            other.request(complete_action, toggle, 404)
+            owner.request(complete_action, dict(toggle, completed='yes'), 422)
+            owner.request(complete_action, dict(toggle, date=today), 422)
+            owner.request(complete_action, toggle)
+            owner.request(complete_action, toggle)
+            checked = saved()
+            check(checked['pending_completed_on'] == today and checked['recurrence'] == 'pending' and checked['start_date'] is None
+                  and not any(c['task_id'] == created for c in owner.data()['calendar']['completions']),
+                  'Only the owner can check an undated task, idempotently, without inventing a scheduled occurrence')
         owner.request('saveCalendarEntry', {'id':created, 'kind':kind, 'name':f'Renamed pending {kind}'})
         check(saved()['recurrence'] == 'pending' and saved()['start_date'] is None, f'Editing a pending {kind} without schedule fields does not silently schedule it')
+        if kind == 'task':
+            check(saved()['pending_completed_on'] == today, 'Editing a pending task preserves its completion')
+            owner.request(complete_action, dict(toggle, completed=False))
+            check(saved()['pending_completed_on'] is None, 'A pending completion can be undone after reloading')
         scheduled = dict(pending, id=created, recurrence='once' if kind == 'task' else 'weekly', start_date=today, schedule_days=[datetime.date.fromisoformat(today).isoweekday()])
         owner.request('saveCalendarEntry', scheduled)
+        if kind == 'task':
+            owner.request(complete_action, toggle, 422)
         owner.request(complete_action, complete_data)
         check(saved()['start_date'] == today and saved()['recurrence'] != 'pending', f'Pending {kind} can be scheduled and completed normally')
         owner.request('saveCalendarEntry', dict(pending, id=created))
         check(saved()['start_date'] is None and saved()['recurrence'] == 'pending', f'A scheduled {kind} can return to Pendings without a placeholder date')
+        if kind == 'task':
+            check(saved()['pending_completed_on'] is None, 'Old scheduled completions do not check a pending task')
+            owner.request(complete_action, toggle)
+            owner.request(complete_action, dict(toggle, completed=False))
+            check(any(c['task_id'] == created and c['completed_on'] == today for c in owner.data()['calendar']['completions']),
+                  'Unchecking a pending task leaves its earlier dated history intact')
+            owner.request(complete_action, toggle)
+            tomorrow = (datetime.date.fromisoformat(today) + datetime.timedelta(days=1)).isoformat()
+            owner.request('saveCalendarEntry', dict(scheduled, start_date=tomorrow))
+            logs = [c['completed_on'] for c in owner.data()['calendar']['completions'] if c['task_id'] == created]
+            check(saved()['pending_completed_on'] is None and logs == [today], 'Rescheduling keeps the actual completed day once without checking the future date')

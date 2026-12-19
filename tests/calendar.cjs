@@ -46,6 +46,13 @@ test('pending activities stay outside every calendar date and appear together by
   assert.match(html,/&lt;Pending task&gt;/);assert.ok(!html.includes('<Pending task>'));
   assert.match(html,/data-action="planner-edit-habit"/);assert.match(html,/data-action="planner-edit"/);
   assert.equal((html.match(/class="planner-pending-group"/g)||[]).length,1);
+  assert.equal((html.match(/role="checkbox"/g)||[]).length,1);
+  assert.match(html,/data-action="planner-complete" data-pending="true" data-id="2" aria-checked="false"/);
+  S.data.calendar.tasks[0].pending_completed_on='2024-02-29';
+  const done=context.testApi.plannerPendingsPage();
+  assert.match(done,/planner-pending-row is-done/);
+  assert.match(done,/aria-checked="true"/);
+  assert.ok(plannerEntries('2024-02-29').every(e=>e.id!==2));
   assert.ok(!html.includes('Scheduled task'));
 });
 test('calendar recurrence preserves anchors and short-month semantics',()=>{
