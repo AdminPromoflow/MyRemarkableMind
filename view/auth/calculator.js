@@ -79,7 +79,7 @@ class CalculatorEngine {
 }
 
 function showCalculator() {
-  return !S.user && S.calculatorMode && !S.calculatorBypass && !S.setupToken && !S.resetToken;
+  return !S.user && S.calculatorMode && !S.calculatorBypass && !S.setupToken && !S.resetToken && !S.invitationLink;
 }
 
 function calculatorPage() {

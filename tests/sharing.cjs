@@ -78,7 +78,30 @@ test('Invitations shows sent and received requests and escapes participant and r
   state.data.mindspace_shares={outgoing:[{id:1,status:'pending',recipient_email:'alex@example.test',resource_name:'<script>bad</script>',kind:'notes',permissions:{}}], incoming:[{id:2,status:'pending',owner_email:'alex@example.test',owner_name:'Alex <img>',resource_name:'Incoming',kind:'notes',permissions:{share:true}}]};
   const page=context.page();assert.match(page.cards,/sharing_sent/);assert.match(page.cards,/sharing_received/);
   assert.match(page.cards,/ms-share-accept/);assert.match(page.cards,/ms-share-manage/);
+  assert.equal((page.cards.match(/data-action="resend-invitation"/g)||[]).length,1);
+  assert.match(page.cards,/data-kind="mindspace" data-id="1"/);
   assert.doesNotMatch(page.cards,/<script>/);assert.match(page.cards,/&lt;script&gt;/);assert.match(page.people,/&lt;img&gt;/);
+});
+
+test('an emailed link selects the pending sender and never accepts an invitation',async()=>{
+  const {context,state}=fixture();
+  context.document.querySelector=()=>null;
+  state.data.incoming=[{id:8,status:'pending',owner_email:'sender@example.test'}];
+  state.data.mindspace_shares.outgoing=[{id:8,status:'pending',recipient_email:'other@example.test'}];
+  await context.openInvitationLink({kind:'habit',value:'8'});
+  assert.equal(state.sharingTab,'invitations');
+  assert.equal(state.sharePerson,'sender@example.test');
+  assert.match(context.page().cards,/data-action="accept"/);
+  await assert.rejects(context.openInvitationLink({kind:'mindspace',value:'8'}),/error_invitation_link/);
+  const calls=[];
+  context.api=async action=>{
+    calls.push(action);
+    if(action==='claimInvitation') return 9;
+    return {...state.data,life:{incoming:[{id:9,status:'pending'}]}};
+  };
+  await context.openInvitationLink({kind:'life',value:'a'.repeat(64)});
+  assert.equal(state.view,'life');
+  assert.deepEqual(calls,['claimInvitation','data']);
 });
 
 test('permissions have independent checkboxes and delegation cannot enable unavailable permissions',()=>{

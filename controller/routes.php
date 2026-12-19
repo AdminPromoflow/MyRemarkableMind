@@ -61,6 +61,8 @@ return [
     'saveRoutine' => 'routines',
     'group' => 'sharing',
     'share' => 'sharing',
+    'claimInvitation' => 'sharing',
+    'resendInvitation' => 'sharing',
     'shareMindSpace' => 'sharing',
     'respondMindSpaceShare' => 'sharing',
     'revokeMindSpaceShare' => 'sharing',

@@ -1,3 +1,37 @@
+async function openInvitationLink({kind, value}) {
+  let id = Number(value);
+  if (value.length === 64) {
+    id = await api('claimInvitation', {kind, token:value});
+    S.data = await api('data');
+  }
+  S.mode = 'personal';
+  if (kind === 'life') {
+    S.view = 'life';
+    if (!S.data.life.incoming.some(row => Number(row.id) === id && row.status === 'pending')) throw new Error(t('error_invitation_link'));
+  } else {
+    S.view = 'sharing';
+    S.sharingTab = 'invitations';
+    S.shareFilter.search = '';
+    const entry = sharingEntries().find(item => !item.mine && item.type === kind && Number(item.row.id) === id && item.row.status === 'pending');
+    if (!entry) throw new Error(t('error_invitation_link'));
+    S.sharePerson = entry.key;
+    setSharingSidebarOpen(true);
+  }
+  render();
+  const action = {habit:'accept', mindspace:'ms-share-accept', life:'life-share-respond'}[kind];
+  document.querySelector(`[data-action="${action}"][data-id="${id}"]`)?.scrollIntoView({block:'nearest'});
+}
+
+function invitationNotice(message = 'invitation_sent') {
+  if (S.invitationMailEnabled === false) toast(t('invitation_mail_disabled'), true);
+  else toast(t(message));
+}
+
+function resendInvitationButton(kind, row) {
+  return row.status === 'pending'
+    ? `<button type="button" class="btn secondary" data-action="resend-invitation" data-kind="${kind}" data-id="${row.id}">${esc(t('resend_invitation'))}</button>` : '';
+}
+
 function sharingEntries(tab = S.sharingTab) {
   const entries = [];
   for (const [type, catalog] of [['habit', S.data], ['mindspace', S.data.mindspace_shares || {}]]) {
@@ -90,7 +124,7 @@ function sharingHabitCard({row:r, mine}) {
   return `<article class="card share-card"><div class="share-card-top"><span class="share-symbol">${icon(r.category_id ? 'categories' : 'habits')}</span>${badge(r.status)}</div>
     <h3>${esc(r.category_key ? t(r.category_key) : r.resource_name || t('revoked'))}</h3><div class="share-meta">${badge(r.permission)}<span>${esc(t(r.progress_visibility))}</span></div>
     ${r.invitation_message ? `<p class="invitation-message">${esc(r.invitation_message)}</p>` : ''}
-    <div class="share-card-actions">${mine || r.status === 'accepted' ? open : ''}${controls}</div></article>`;
+    <div class="share-card-actions">${mine || r.status === 'accepted' ? open : ''}${mine ? resendInvitationButton('habit', r) : ''}${controls}</div></article>`;
 }
 
 function sharingPage() {
@@ -220,7 +254,7 @@ function mindSpaceShareCards(tab, selection = null) {
         <span class="eyebrow">${esc(kind)}</span><h3>${esc(row.resource_name || t('revoked'))}</h3><p>${esc(mine ? row.recipient_email : t('invited_by', {name:row.owner_name}))}</p>
         <div class="share-meta"><span>${sharingPermissionsText(row.permissions)}</span></div>
         ${row.invitation_message ? `<p class="invitation-message">${esc(row.invitation_message)}</p>` : ''}
-        ${actions ? `<div class="share-card-actions">${actions}</div>` : ''}</article>`;
+        ${actions ? `<div class="share-card-actions">${actions}${mine ? resendInvitationButton('mindspace', row) : ''}</div>` : ''}</article>`;
     }).join('');
 }
 
@@ -228,6 +262,7 @@ class SharingPage extends PageController {
   constructor() {
     super([
       'new-share',
+      'resend-invitation',
       'share-habit',
       'share-category',
       'sharing-tab',
@@ -254,6 +289,20 @@ class SharingPage extends PageController {
 
   async handleAction(action, el, id) {
     switch (action) {
+      case 'resend-invitation':
+        el.disabled = true;
+        try {
+          await api('resendInvitation', {id, kind:el.dataset.kind});
+          if (el.closest('dialog')) closeModal();
+          invitationNotice('invitation_resent');
+        } catch (error) {
+          const errorBox = el.closest('form')?.querySelector('.form-error');
+          if (!errorBox) throw error;
+          errorBox.textContent = error.message;
+        } finally {
+          el.disabled = false;
+        }
+        break;
       case 'shared-workspace-back':
         if (!await pageControllers.home.mindspace.flush()) return;
         leaveSharedWorkspace(); await refresh();

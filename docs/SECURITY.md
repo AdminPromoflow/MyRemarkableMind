@@ -10,7 +10,7 @@ La cuenta inicial de Aleina solo se crea desde CLI. Su correo está reservado en
 
 La recuperación pública envía un enlace de un solo uso que vence en 30 minutos. MySQL conserva únicamente su hash SHA-256 y la versión de autenticación; pedirlo no bloquea el acceso existente. Al confirmar la nueva contraseña se invalidan las sesiones, los demás enlaces y la activación inicial. No se inicia sesión automáticamente. Las cuentas suspendidas no pueden usar la recuperación. La respuesta no revela si el correo existe y se limitan solicitudes por IP, dirección y plataforma.
 
-En Hostinger se utiliza el transporte PHP `mail()` con un remitente del dominio, configurable mediante `mail_from`. La aceptación por el transporte no garantiza la llegada al buzón; los fallos se registran sin direcciones, contraseñas ni tokens. El transporte de archivos solo funciona en el servidor PHP de pruebas con una base `mi_rutina_test_*`, dentro de una carpeta bloqueada por HTTP. Las invitaciones y avisos de colaboración siguen entregándose **dentro de la aplicación**. El registro no incluye una verificación inicial de titularidad del correo.
+En Hostinger se utiliza el transporte PHP `mail()` con un remitente del dominio, configurable mediante `mail_from`. La aceptación por el transporte no garantiza la llegada al buzón. Los fallos se registran sin direcciones, contraseñas ni tokens. El transporte de archivos solo funciona en el servidor PHP de pruebas con una base `mi_rutina_test_*`, dentro de una carpeta bloqueada por HTTP. El registro general no incluye una verificación inicial de titularidad del correo.
 
 ## Propiedad y permisos
 
@@ -27,7 +27,9 @@ Las completaciones se identifican por `(habit_id,user_id,completed_on)`. El usua
 
 ## Invitaciones
 
-No se ofrece un directorio público de correos. El propietario introduce una dirección exacta. Se devuelve el mismo resultado y se guarda un comprobante pendiente incluso si no hay una cuenta receptora; los comprobantes no exponen el identificador interno de entrega. La aceptación o el rechazo es una acción del destinatario autenticado. Las invitaciones a correos que todavía no tienen cuenta no se activan automáticamente al registrarse: el propietario debe revocar el comprobante y reenviar la invitación.
+El emisor introduce una dirección exacta. El resultado y el comprobante pendiente no revelan si hay una cuenta receptora. Tras confirmar la transacción, la aplicación intenta enviar un aviso sin nombres de recursos, mensajes personales ni permisos. Se conserva la invitación aunque falle el transporte. Solo el emisor puede reenviar una solicitud pendiente. Las invitaciones y los reenvíos comparten un límite de 20 solicitudes por cuenta y hora.
+
+Cuando la dirección aún no tiene cuenta y el registro está abierto, el aviso incluye un token aleatorio de 256 bits en el fragmento de la URL. La base conserva su hash SHA-256 durante la verificación. El enlace caduca en siete días y se sustituye al reenviar. Un POST autenticado con protección CSRF comprueba el correo de la sesión, el token y la vigencia de la invitación antes de vincularla. Abrir el enlace no acepta la invitación. La aceptación o el rechazo siguen siendo acciones explícitas de la persona destinataria. Las cuentas activas ya vinculadas reciben un enlace de navegación a su propia invitación.
 
 Los permisos efectivos se consultan en `habit_shares` en cada petición. `habit_collaborators` es un registro derivado, nunca la fuente de autorización. Las escrituras bloquean los registros pertinentes durante la transacción. La revocación bloquea el siguiente acceso al servidor; una pantalla abierta se actualiza al recuperar el foco o cada 15 segundos.
 

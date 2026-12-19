@@ -175,7 +175,8 @@ final class LifeModel extends BaseModel
         $profiles = $this->db->all('SELECT p.*,i.name,i.mindspace_id,i.parent_id,m.owner_user_id FROM life_profiles p JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id WHERE m.owner_user_id=? ORDER BY i.name,i.id',[$this->uid()]);
         foreach ($profiles as &$profile) $profile['permission']='owner'; unset($profile);
         $profileKindColumn=$this->groupsAvailable()?"p.profile_kind":"'individual' AS profile_kind";
-        $incoming = $this->db->all("SELECT s.id,s.profile_id,s.status,i.name,u.name AS owner_name,p.category_key,$profileKindColumn FROM life_shares s JOIN life_profiles p ON p.item_id=s.profile_id JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id JOIN users u ON u.id=m.owner_user_id AND u.status='active' WHERE s.recipient_email=? AND s.status IN ('pending','accepted') ORDER BY s.id DESC",[$this->user['email']]);
+        $verified = $this->verifiedInvitation();
+        $incoming = $this->db->all("SELECT s.id,s.profile_id,s.status,i.name,u.name AS owner_name,p.category_key,$profileKindColumn FROM life_shares s JOIN life_profiles p ON p.item_id=s.profile_id JOIN mindspace_items i ON i.id=p.item_id JOIN mindspaces m ON m.id=i.mindspace_id JOIN users u ON u.id=m.owner_user_id AND u.status='active' WHERE s.recipient_email=? AND s.status IN ('pending','accepted') $verified ORDER BY s.id DESC",[$this->user['email']]);
         foreach ($incoming as $share) if ($share['status']==='accepted') $profiles[]=['item_id'=>$share['profile_id'],'name'=>$share['name'],'category_key'=>$share['category_key'],'profile_kind'=>$share['profile_kind'],'permission'=>'viewer','archived'=>0,'owner_name'=>$share['owner_name']];
         $resources = $this->db->all('SELECT r.id,r.profile_id,r.event_id,r.item_id,r.goal_id,p.name AS profile_name,e.title AS event_title FROM life_resources r JOIN mindspace_items p ON p.id=r.profile_id JOIN mindspaces m ON m.id=p.mindspace_id LEFT JOIN life_events e ON e.id=r.event_id WHERE m.owner_user_id=?',[$this->uid()]);
         return ['available'=>true,'groups_available'=>$this->groupsAvailable(),'catalog'=>$this->catalog(),'profiles'=>$profiles,'resources'=>$resources,'incoming'=>$incoming];
@@ -367,6 +368,11 @@ final class LifeModel extends BaseModel
         [$link,,$owner]=$this->authorizedResource((int)($data['resource_id'] ?? 0));
         return (new FileLibraryModel($this->db,$owner))->download(['id'=>$link['item_id'],'entry_id'=>(int)($data['id'] ?? 0)]);
     }
+    private function verifiedInvitation(): string
+    {
+        return (new InvitationEmails($this->db, $this->user))->linksAvailable()
+            ? 'AND NOT EXISTS (SELECT 1 FROM invitation_links WHERE life_share_id=s.id)' : '';
+    }
     public function share(array $data): array
     {
         $profile=$this->row((int)($data['profile_id'] ?? 0),true,true);
@@ -375,14 +381,22 @@ final class LifeModel extends BaseModel
         } else {
             $email=Validate::email($data['email'] ?? '');
             if (mb_strtolower($email)===mb_strtolower($this->user['email'])) fail('error_validation');
-            $this->db->run("INSERT INTO life_shares(profile_id,recipient_email) VALUES (?,?) ON DUPLICATE KEY UPDATE status=IF(status='accepted','accepted','pending')",[$profile['item_id'],$email]);
+            $existing = $this->db->one('SELECT id,status FROM life_shares WHERE profile_id=? AND recipient_email=? FOR UPDATE', [$profile['item_id'], $email]);
+            if (!$existing || !in_array($existing['status'], ['accepted','pending'], true)) {
+                if ($existing) $this->db->run("UPDATE life_shares SET status='pending',created_at=UTC_TIMESTAMP() WHERE id=?", [$existing['id']]);
+                else $this->db->run("INSERT INTO life_shares(profile_id,recipient_email) VALUES (?,?)", [$profile['item_id'], $email]);
+                $shareId = $existing['id'] ?? $this->db->id();
+                $emails = new InvitationEmails($this->db, $this->user);
+                $emails->schedule('life', [$shareId], $email, $emails->recipient($email));
+            }
         }
         return $this->profile((int)$profile['item_id']);
     }
     public function respondShare(array $data): array
     {
         $status=Validate::choice($data['status'] ?? '',['accepted','declined']);
-        $share=$this->db->one("SELECT * FROM life_shares WHERE id=? AND recipient_email=? AND status IN ('pending','accepted') FOR UPDATE",[(int)($data['id'] ?? 0),$this->user['email']]);
+        $verified = $this->verifiedInvitation();
+        $share=$this->db->one("SELECT s.* FROM life_shares s WHERE s.id=? AND s.recipient_email=? AND s.status IN ('pending','accepted') $verified FOR UPDATE",[(int)($data['id'] ?? 0),$this->user['email']]);
         if (!$share) fail('error_not_found',404);
         $this->db->run('UPDATE life_shares SET status=? WHERE id=?',[$status,$share['id']]);
         return $this->data();

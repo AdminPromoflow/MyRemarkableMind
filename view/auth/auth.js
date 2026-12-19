@@ -45,7 +45,7 @@ function authPage() {
     brandCaption: t('brand_caption'),
     languageSwitch: langSwitch(),
     title: t(title),
-    subtitle: t(subtitle),
+    subtitle: t(S.invitationLink && !forgot ? 'invitation_login' : subtitle),
     resetNotice: S.passwordReset ? `<p class="auth-notice" role="status">${t('reset_success')}</p>` : '',
     form:
       forgot && S.recoverySent

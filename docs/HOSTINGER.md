@@ -1,5 +1,11 @@
 # Instalar en Hostinger
 
+## Completar tareas en Pendientes — 19 de diciembre de 2026
+
+Se aplicó y registró `041_pending_task_completion.sql` en Hostinger. La columna `calendar_tasks.pending_completed_on` guarda la fecha de realización de una tarea sin programarla y vuelve a `NULL` al desmarcarla.
+
+Se verificaron las 41 migraciones y sus sumas de comprobación. Se conservaron las 63 tareas, incluidas las 8 pendientes, y los 38 registros de realización. En Chrome se confirmó que las 8 tareas pendientes del sitio publicado tenían casilla. Las pruebas de marcar, recargar y desmarcar se hicieron con datos de prueba en local.
+
 ## Relaciones en las tareas — 18 de diciembre de 2026
 
 El formulario de la agenda publicada ocultaba **Relationships** porque la base de datos llegaba hasta la migración 038. Se verificaron las 38 versiones anteriores y se aplicaron y registraron en phpMyAdmin `039_task_selections.sql` y `040_activity_picker_usage.sql`. La primera habilita las categorías adicionales y los vínculos con personas de My Life. La segunda inicializó el historial de los selectores con 26 registros de uso.
@@ -168,6 +174,13 @@ La pantalla de acceso incluye **Recuperar contraseña / Forgot password?**. La c
 Configura `mail_transport` como `mail` en el `local.php` de producción. Un `mail_from` vacío usa `no-reply@` seguido del dominio de `app_url`; se incluyen también las cabeceras Date y Message-ID. Si se configura una dirección propia, debe pertenecer al dominio autorizado para enviar. Revisa el buzón y spam para comprobar la entrega. No copies los correos de prueba a producción.
 
 Los enlaces duran 30 minutos y solo pueden usarse una vez. Pedir un enlace no cambia la contraseña. El restablecimiento invalida las sesiones anteriores y requiere iniciar sesión de nuevo. La aplicación restringe las solicitudes a 3 por dirección/hora, 20 por IP/hora, 8 por minuto y 90 por día para toda la plataforma. Para mayor volumen y entregabilidad, integra un proveedor SMTP autenticado antes de ampliar límites.
+
+## Invitaciones por correo
+
+1. Con el código actualizado, ejecuta `php bin/migrate.php` desde la raíz de MyRemarkableMind. La migración `042_invitation_email.sql` crea `invitation_links` y permite guardar invitaciones de hábitos pendientes de registro. Conserva los permisos y los datos existentes.
+2. Comprueba en `config/local.php` que `app_url` sea la URL HTTPS completa de la aplicación, incluido el subdirectorio, y que `mail_transport` sea `mail`. Usa en `mail_from` una dirección autorizada del dominio. Las variables `RUTINA_APP_URL`, `RUTINA_MAIL_TRANSPORT` y `RUTINA_MAIL_FROM` tienen prioridad sobre el archivo.
+3. Si no llega el aviso, consulta el registro de errores de PHP. El mensaje `email unavailable` indica que el correo está desactivado, que falta la función `mail()` o que la configuración es inválida. El mensaje `rejected by the mail transport` indica que falló el intento de envío. Si PHP aceptó el mensaje, comprueba la entrega con el proveedor y revisa el correo no deseado.
+4. Para recuperar solicitudes pendientes, usa **Reenviar correo** en **Invitaciones** o en el diálogo para compartir un perfil de **My Life**. La actualización no envía automáticamente las solicitudes antiguas.
 
 ## Git y despliegues
 

@@ -281,6 +281,7 @@ dialog.life-event-modal[open] { display: flex; flex-direction: column; overflow:
 .life-catalog-node summary { padding: 8px; }
 .life-catalog-node summary button { margin-left: 12px; font-size: 12px; }
 .life-catalog-type, .life-shares-list > div, .life-invitations > div { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin: 12px 0; }
+.life-shares-list > div { flex-wrap: wrap; overflow-wrap: anywhere; }
 .life-catalog-node.is-archived { opacity: .6; }
 .life-return-links { display: flex; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
 .life-preview-banner { display: flex; justify-content: space-between; background: var(--lavender-wash); padding: 12px; margin-bottom: 20px; }

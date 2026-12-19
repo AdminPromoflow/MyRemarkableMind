@@ -9,9 +9,23 @@ final class Mailer
             return PHP_SAPI === 'cli-server' &&
                 str_starts_with((string) config('db_name'), 'mi_rutina_test_');
         }
-        return $transport === 'mail' &&
-            function_exists('mail') &&
-            str_starts_with((string) config('app_url'), 'https://');
+        $url = (string) config('app_url');
+        return $transport === 'mail' && function_exists('mail') &&
+            str_starts_with($url, 'https://') && filter_var($url, FILTER_VALIDATE_URL) &&
+            !strpbrk($url, '?#') && parse_url($url, PHP_URL_USER) === null &&
+            $this->sender() !== null;
+    }
+    private function sender(): ?string
+    {
+        $domain = parse_url((string) config('app_url'), PHP_URL_HOST);
+        if (!is_string($domain) || !preg_match('/^[a-z0-9.-]+$/iD', $domain)) {
+            return null;
+        }
+        $from = trim((string) config('mail_from'));
+        if ($from === '') {
+            $from = 'no-reply@' . $domain;
+        }
+        return filter_var($from, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $from) ? $from : null;
     }
     public function recovery(string $email, string $token, string $language): bool
     {
@@ -26,11 +40,28 @@ final class Mailer
             "\n";
         return $this->send($email, $dict['reset_email_subject'], $body);
     }
-    public function mindspaceInvitation(string $email, string $language): bool
+    public function invitation(string $email, string $language, string $destination): void
     {
-        $dict = require PROJECT_ROOT . '/translations/' . (in_array($language, ['en', 'es'], true) ? $language : 'en') . '.php';
-        $body = $dict['ms_share_email_body'] . "\n\n" . rtrim(config('app_url'), '/') . "/\n";
-        return $this->send($email, $dict['ms_share_email_subject'], $body);
+        try {
+            if (!$this->ready()) {
+                error_log('MyRemarkable Mind: invitation saved, email unavailable. Check mail_transport, app_url and mail_from.');
+                return;
+            }
+            $language = in_array($language, ['en', 'es'], true) ? $language : 'en';
+            $dict = require PROJECT_ROOT . '/translations/' . $language . '.php';
+            $link = rtrim(config('app_url'), '/') . '/#invitation=' . $destination;
+            $body = $dict['invitation_email_body'];
+            if (preg_match('/-[a-f0-9]{64}$/D', $destination)) {
+                $body .= "\n\n" . $dict['invitation_email_register'];
+            }
+            $body .= "\n\n" . $link . "\n";
+            if ($this->send($email, $dict['invitation_email_subject'], $body)) {
+                return;
+            }
+        } catch (Throwable) {
+            // An email failure must never invalidate a committed invitation or reveal the recipient.
+        }
+        error_log('MyRemarkable Mind: invitation saved, email rejected by the mail transport.');
     }
     private function send(string $email, string $subject, string $body): bool
     {
@@ -57,9 +88,6 @@ final class Mailer
             return $written !== false;
         }
         $domain = parse_url((string) config('app_url'), PHP_URL_HOST);
-        if (!is_string($domain) || !preg_match('/^[a-z0-9.-]+$/iD', $domain)) {
-            return false;
-        }
         $headers = [
             'MIME-Version' => '1.0',
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -67,15 +95,8 @@ final class Mailer
             'Date' => gmdate('D, d M Y H:i:s') . ' +0000',
             'Message-ID' => '<' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
         ];
-        $from = (string) config('mail_from');
-        if ($from === '') {
-            $from = 'no-reply@' . $domain;
-        }
-        if (!filter_var($from, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $from)) {
-            return false;
-        }
-        $headers['From'] = 'MI RUTINA <' . $from . '>';
-        return mail(
+        $headers['From'] = 'MyRemarkable Mind <' . $this->sender() . '>';
+        return @mail(
             $email,
             '=?UTF-8?B?' . base64_encode($subject) . '?=',
             $body,

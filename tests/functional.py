@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """HTTP acceptance tests. Standard library only; never uses the live application database."""
 import os,sys,json,time,secrets,subprocess,urllib.request,urllib.error,http.cookiejar,datetime,pathlib
+from invitation_mail import messages_during
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 PHP=os.environ.get('PHP_BIN','php')
 DB='mi_rutina_test_'+secrets.token_hex(5)
@@ -140,7 +141,8 @@ try:
  check(next(h for h in owner.data()['habits'] if h['id']==h1)['name']=='Práctica de inglés <script>test</script>','Personal content remains exact, independently of interface language')
  bob.request('saveHabit',{'name':'Guess category','category_id':category,'schedule_days':[7],'start_date':td},404);check(True,'Guessing a private category cannot create or read habits there')
  bob.request('share',{'email':'eve@example.test','habit_ids':[h1],'permission':'editor'},404);check(True,'Users cannot share habits they do not own')
- owner.request('share',{'email':'bob@example.test','habit_ids':[h1],'permission':'participant','progress_visibility':'detailed','invitation_message':'Let’s grow'})
+ _,messages=messages_during(lambda: owner.request('share',{'email':'bob@example.test','habit_ids':[h1],'permission':'participant','progress_visibility':'detailed','invitation_message':'Let’s grow'}))
+ check(len(messages)==1 and messages[0]['to']=='bob@example.test' and BASE in messages[0]['body'] and 'Let’s grow' not in messages[0]['body'],'A habit invitation sends one private email with a trusted link')
  check(h1 not in bob.ids(),'Pending invitations do not activate access')
  invite=bob.data()['incoming'][0];bob.request('respond',{'id':invite['id'],'status':'accepted'})
  check(h1 in bob.ids() and h2 not in bob.ids(),'Accepted individual invitation exposes only the selected habit')
@@ -217,18 +219,17 @@ try:
  owner.request('weight',{'date':td,'weight_kg':60.5});check(not eve.data()['weights'],'Weight entries remain private')
  newpwd='Changed-test-password-2026';owner.request('password',{'current_password':PASSWORD,'password':newpwd});check(device.boot()['user'] is None,'Changing password invalidates other devices')
  owner.request('password',{'current_password':newpwd,'password':PASSWORD})
+ from invitation_mail import run as test_invitation_mail
+ recovery=Client()
+ test_invitation_mail(viewer, recovery, guest, eve, check, BASE)
+ subprocess.run([PHP,'-d','sendmail_path=/usr/bin/false','tests/invitation-transport.php'],cwd=ROOT,env=env,check=True)
  # Password recovery delivers only into a private test mailbox.
  import re,hashlib
- recovery=Client();recovery.register('recovery@example.test','Recovery')
  recovery_guest=Client()
  def fixture(action,email='recovery@example.test'):
   return subprocess.check_output([PHP,'tests/recovery-fixture.php',action,email],cwd=ROOT,env=env,text=True)
  def recover(email='recovery@example.test',language='es'):
-  before=set((ROOT/'tests/.runtime/mail').glob('*.json'))
-  result=recovery_guest.request('forgotPassword',{'email':email,'language':language})
-  files=set((ROOT/'tests/.runtime/mail').glob('*.json'))-before
-  messages=[json.loads(p.read_text()) for p in files]
-  return result,messages
+  return messages_during(lambda: recovery_guest.request('forgotPassword',{'email':email,'language':language}))
  recovery_guest.request('forgotPassword',{'email':'recovery@example.test'},419,csrf=False)
  check(True,'Recovery requests require CSRF protection')
  response,messages=recover()

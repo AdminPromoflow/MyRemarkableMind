@@ -29,7 +29,7 @@ controller/
   habits/, categories/, ...      Controladores de los demás módulos
   security/                      Sesiones, CSRF, permisos, validación y errores
   config/                        Conexión PDO y manifiesto de vistas/recursos
-  emails/                        Correo de recuperación
+  emails/                        Correos de recuperación e invitaciones
   routes.php                     Lista explícita de acciones y módulos
 model/
   diagrams/diagrams.php           Consultas de diagramas privados
@@ -102,9 +102,13 @@ Los espacios, carpetas y documentos se comparten desde **Share**, entre Rename y
 
 Las cuatro pestañas son **All** (inicial), **Shared with me**, **Shared by me** e **Invitations**. Shared by me incluye invitaciones pendientes y aceptadas; Shared with me muestra las aceptadas y All reúne ambas listas. Invitations conserva las enviadas y recibidas. Sharing & collaboration se despliega en la barra izquierda y muestra por participante las colaboraciones vigentes, incluidas las invitaciones pendientes. Si todavía no hay un nombre disponible, muestra el correo. Al seleccionar una persona con un único workspace se abre directamente; si hay varios recursos, aparece una lista para elegir. El espacio abierto despliega su árbol de carpetas y archivos debajo de esa persona, con los mismos controles de MindSpace. El emisor puede editarlo antes de que se acepte la invitación; quien la recibe debe aceptarla para acceder. Los documentos se abren dentro de esta sección con el mismo explorador y editor de MindSpace, trabajando sobre el contenido original y conservando el control de versiones. Los hábitos muestran el seguimiento de la persona que los usa.
 
-La campana superior muestra un contador rojo de avisos sin leer al enviar o recibir invitaciones. Se actualiza cada 15 segundos y al volver a la ventana, incluso mientras se edita. Las invitaciones funcionan dentro de la aplicación; el aviso por correo utiliza el transporte configurado en el servidor (`mail_transport=mail`, URL HTTPS y remitente válido). Solo se envía a cuentas activas que pueden recibir la invitación; la respuesta no revela si el correo existe.
+La campana superior muestra un contador rojo de avisos sin leer al enviar o recibir invitaciones. Se actualiza cada 15 segundos y al volver a la ventana, incluso mientras se edita.
 
-Aplica **015_mindspace_shares.sql** y **016_mindspace_share_permissions.sql** con `php bin/migrate.php` antes de usar esta función. Las invitaciones anteriores conservan acceso de lectura hasta que su emisor les asigne permisos.
+Las invitaciones de MindSpace, hábitos, categorías y perfiles de My Life envían un correo al guardar la solicitud. Una selección de varios hábitos genera un solo mensaje. El enlace abre la invitación después de iniciar sesión. Si la persona aún no tiene cuenta y el registro está abierto, puede crearla con la dirección invitada y verificarla mediante el enlace durante siete días. Siempre debe aceptar para acceder al contenido.
+
+En **Compartir y colaborar → Invitaciones**, selecciona a la persona y usa **Reenviar correo** en una solicitud pendiente. En **My Life**, el mismo botón aparece al compartir el perfil. El reenvío conserva los permisos y sustituye el enlace de verificación anterior. Las invitaciones pendientes anteriores al despliegue se pueden reenviar desde estos controles.
+
+Ejecuta `php bin/migrate.php` para aplicar las migraciones, incluida **042_invitation_email.sql** para invitaciones anteriores al registro. Configura `mail_transport=mail`, la URL HTTPS de la aplicación y un remitente válido en el servidor. Consulta la [configuración de Hostinger](docs/HOSTINGER.md#invitaciones-por-correo).
 
 ## Editor de diagramas
 

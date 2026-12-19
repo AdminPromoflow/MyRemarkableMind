@@ -52,6 +52,7 @@ final class DashboardController
                 )['setting_value'] ?? 'MyRemarkable Mind',
         ];
         if ($this->user) {
+            $result['invitation_mail_enabled'] = (new Mailer())->ready();
             $result['data'] = (new DashboardModel($this->db, $this->user))->data();
         }
         return $result;

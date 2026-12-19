@@ -52,7 +52,8 @@ final class Request
                 fail('error_forbidden', 403);
             }
 
-            if (in_array($action, ['share', 'shareMindSpace'], true)) {
+            if (in_array($action, ['share', 'shareMindSpace', 'resendInvitation'], true)
+                || ($action === 'shareLifeProfile' && empty($data['id']))) {
                 $auth->rate('share:' . $user['id'], 20, 3600);
             }
             if ($action === 'requestCategory') {

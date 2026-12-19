@@ -32,9 +32,9 @@ final class SharingModel extends BaseModel
                 $resources[] = ['habit' => (int) $id, 'category' => null];
             };
         }
-        $recipient = $this->db->one("SELECT id FROM users WHERE email=? AND status='active'", [
-            $email,
-        ]);
+        $emails = new InvitationEmails($this->db, $this->user);
+        $recipient = $emails->recipient($email);
+        $newShares = [];
         // Opaque receipts exist for all addresses, including unknown ones. Pending lists never disclose account existence.
         foreach ($resources as $r) {
             $existing = $this->db->one(
@@ -46,45 +46,57 @@ final class SharingModel extends BaseModel
             }
             $future = $category && !empty($d['include_future']) ? 1 : 0;
             $shareId = null;
-            if ($recipient && (int) $recipient['id'] !== $this->uid()) {
-                $this->db->run(
-                    'INSERT INTO habit_shares(owner_user_id,recipient_user_id,habit_id,category_id,permission,progress_visibility,include_future,invitation_message) VALUES (?,?,?,?,?,?,?,?)',
-                    [
-                        $this->uid(),
-                        $recipient['id'],
-                        $r['habit'],
-                        $r['category'],
-                        $permission,
-                        $visibility,
-                        $future,
-                        $message,
-                    ],
-                );
-                $shareId = $this->db->id();
-                if ($category) {
-                    $this->db->run(
-                        'INSERT INTO share_habits(share_id,habit_id) SELECT ?,id FROM habits WHERE owner_user_id=? AND category_id=?',
-                        [$shareId, $this->uid(), $category],
-                    );
-                }
-                $this->notify((int) $recipient['id'], 'notification_invitation');
+            $details = [$r['habit'], $r['category'], $permission, $visibility, $future, $message];
+            if ($recipient) {
+                $shareId = $this->pendingShare($recipient['id'], $details);
+                $newShares[] = $shareId;
             }
             $this->db->run(
                 'INSERT INTO invitation_receipts(owner_user_id,share_id,recipient_email,habit_id,category_id,permission,progress_visibility,include_future,invitation_message) VALUES (?,?,?,?,?,?,?,?,?)',
-                [
-                    $this->uid(),
-                    $shareId,
-                    $email,
-                    $r['habit'],
-                    $r['category'],
-                    $permission,
-                    $visibility,
-                    $future,
-                    $message,
-                ],
+                [$this->uid(), $shareId, $email, ...$details],
             );
             $this->notify($this->uid(), 'notification_invitation_sent', $email);
         }
+        $emails->schedule('habit', $newShares, $email, $recipient);
+    }
+
+    private function pendingShare(?int $recipientId, array $details): int
+    {
+        $this->db->run(
+            'INSERT INTO habit_shares(owner_user_id,recipient_user_id,habit_id,category_id,permission,progress_visibility,include_future,invitation_message) VALUES (?,?,?,?,?,?,?,?)',
+            [$this->uid(), $recipientId, ...$details],
+        );
+        $shareId = $this->db->id();
+        $category = $details[1];
+        if ($category) {
+            $this->db->run(
+                'INSERT INTO share_habits(share_id,habit_id) SELECT ?,id FROM habits WHERE owner_user_id=? AND category_id=?',
+                [$shareId, $this->uid(), $category],
+            );
+        }
+        if ($recipientId) $this->notify($recipientId, 'notification_invitation');
+        return $shareId;
+    }
+
+    public function resend(int $id, InvitationEmails $emails): void
+    {
+        $r = $this->db->one(
+            "SELECT r.*,s.recipient_user_id FROM invitation_receipts r LEFT JOIN habit_shares s ON s.id=r.share_id
+             WHERE r.id=? AND r.owner_user_id=? AND r.status='pending' AND (r.share_id IS NULL OR s.status='pending') FOR UPDATE",
+            [$id, $this->uid()],
+        );
+        if (!$r) fail('error_not_found', 404);
+        $recipient = $emails->recipient($r['recipient_email']);
+        if (!$recipient) return;
+        // Before migration 042 an address without an account only had a receipt.
+        if (!$r['share_id']) {
+            $r['share_id'] = $this->pendingShare($recipient['id'], [
+                $r['habit_id'], $r['category_id'], $r['permission'], $r['progress_visibility'], $r['include_future'], $r['invitation_message'],
+            ]);
+            $r['recipient_user_id'] = $recipient['id'];
+            $this->db->run('UPDATE invitation_receipts SET share_id=? WHERE id=?', [$r['share_id'], $id]);
+        }
+        $emails->schedule('habit', [$r['share_id']], $r['recipient_email'], $recipient, !$r['recipient_user_id']);
     }
 
     public function respond(array $d): void

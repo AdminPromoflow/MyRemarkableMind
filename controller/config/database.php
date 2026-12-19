@@ -3,6 +3,7 @@ declare(strict_types=1);
 final class DB
 {
     public PDO $pdo;
+    private array $afterCommit = [];
     public function __construct(array $c)
     {
         $host = !empty($c['db_socket'])
@@ -38,18 +39,32 @@ final class DB
     {
         return (int) $this->pdo->lastInsertId();
     }
+    public function afterCommit(callable $callback): void
+    {
+        if (!$this->pdo->inTransaction()) {
+            $callback();
+            return;
+        }
+        $this->afterCommit[] = $callback;
+    }
     public function transaction(callable $fn): mixed
     {
         $this->pdo->beginTransaction();
         try {
             $r = $fn();
             $this->pdo->commit();
-            return $r;
         } catch (Throwable $e) {
+            $this->afterCommit = [];
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;
         }
+        $callbacks = $this->afterCommit;
+        $this->afterCommit = [];
+        foreach ($callbacks as $callback) {
+            $callback();
+        }
+        return $r;
     }
 }

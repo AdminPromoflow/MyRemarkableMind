@@ -18,12 +18,23 @@ async function bootstrap() {
     csrf: r.csrf,
     data: r.data,
     registration: r.registration_enabled,
+    invitationMailEnabled: r.invitation_mail_enabled,
     platformName: r.platform_name,
     calculatorMode: r.calculator_mode,
   });
   if (userChanged) restorePlannerCategorySelection();
   if (!S.date) S.date = today();
   if (!S.month) S.month = S.date.slice(0, 7);
+  if (S.user && S.invitationLink) {
+    const link = S.invitationLink;
+    S.invitationLink = null;
+    try {
+      await openInvitationLink(link);
+      return;
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
   if (S.user && S.mode === 'admin') S.admin = await api('admin');
   const sharedId = Number(new URL(location.href).searchParams.get('shared'));
   if (S.user && sharedId && !S.sharedWorkspace) {
@@ -290,12 +301,12 @@ document.addEventListener('submit', async (event) => {
       history.replaceState(null, '', location.pathname);
       S.view = 'home';
       await bootstrap();
-    } else if (action === 'shareMindSpace') {
+    } else if (action === 'shareMindSpace' || action === 'share') {
       await api(action, d);
       if (S.sharedWorkspace) leaveSharedWorkspace();
       S.mode = 'personal'; S.view = 'sharing'; S.sharingTab = 'invitations'; S.sharePerson = d.email.trim().toLowerCase();
       S.shareFilter = { permission: '', category: '', owner: '', status: '', search: '' };
-      await refresh(); closeModal(); toast(t('invitation_sent'));
+      await refresh(); closeModal(); invitationNotice();
     } else if (action === 'forgotPassword') {
       await api(action, { ...d, language: S.language });
       S.recoverySent = true;
@@ -324,13 +335,7 @@ document.addEventListener('submit', async (event) => {
       await mutate(
         action,
         d,
-        action === 'share'
-          ? 'invitation_sent'
-          : action === 'requestCategory'
-            ? 'request_sent'
-            : action === 'complete'
-              ? 'undo_toast'
-              : 'saved'
+        action === 'requestCategory' ? 'request_sent' : action === 'complete' ? 'undo_toast' : 'saved'
       );
   } catch (error) {
     if (errorBox) errorBox.textContent = error.message;
@@ -393,6 +398,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) void
 setInterval(syncQuietly, 15000);
 (async () => {
   S.view = initialPersonalView();
+  const invitation = location.hash.match(/^#invitation=(habit|mindspace|life)-([1-9]\d{0,19}|[a-f0-9]{64})$/);
+  if (invitation) {
+    S.invitationLink = {kind: invitation[1], value: invitation[2]};
+    history.replaceState(null, '', location.pathname);
+  }
   const m = location.hash.match(/^#(setup|reset)=([a-f0-9]{64})$/);
   if (m) {
     S[m[1] === 'setup' ? 'setupToken' : 'resetToken'] = m[2];

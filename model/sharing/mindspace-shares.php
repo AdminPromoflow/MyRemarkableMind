@@ -161,17 +161,32 @@ final class MindSpaceShares extends BaseModel
             if (isset($seen[$cursor]) || count($seen) >= 11 || $cursor === ($existing['id'] ?? null)) fail('error_forbidden', 403);
             $seen[$cursor] = true; $ancestor = $this->row($cursor); $cursor = $ancestor['parent_share_id'] ?? null;
         }
-        $recipient = $this->db->one("SELECT u.id,COALESCE(s.language,'en') AS language FROM users u LEFT JOIN user_settings s ON s.user_id=u.id WHERE u.email=? AND u.status='active'", [$email]);
-        $recipientId = $recipient && !in_array((int) $recipient['id'], [$this->uid(), $ownerId], true) ? $recipient['id'] : null;
+        $emails = new InvitationEmails($this->db, $this->user);
+        $recipient = $emails->recipient($email, $ownerId);
+        $recipientId = $recipient['id'] ?? null;
         $flags = array_map(static fn($flag) => (int) $flag, array_values($permissions));
         if ($existing) $this->db->run("UPDATE mindspace_shares SET recipient_user_id=?,parent_share_id=?,can_edit=?,can_move=?,can_delete=?,can_share=?,status='pending',invitation_message=?,created_at=UTC_TIMESTAMP(),responded_at=NULL WHERE id=?", [$recipientId, $parentId, ...$flags, $message, $existing['id']]);
         else $this->db->run('INSERT INTO mindspace_shares(owner_user_id,inviter_user_id,recipient_user_id,recipient_email,space_id,item_id,parent_share_id,can_edit,can_move,can_delete,can_share,invitation_message) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [$ownerId, $this->uid(), $recipientId, $email, $space, $item, $parentId, ...$flags, $message]);
+        $shareId = $existing['id'] ?? $this->db->id();
         $this->notify($this->uid(), 'notification_invitation_sent', $email);
         if ($recipientId) {
             $this->notify((int) $recipientId, 'notification_invitation');
-            $mailer = new Mailer();
-            if ($mailer->ready() && !$mailer->mindspaceInvitation($email, $recipient['language'])) error_log('MindSpace invitation saved, but its notification email could not be delivered.');
         }
+        $emails->schedule('mindspace', [$shareId], $email, $recipient);
+    }
+    public function resend(int $id, InvitationEmails $emails): void
+    {
+        $share = $this->pendingInvitation($id);
+        if (!$share || (int) $share['inviter_user_id'] !== $this->uid()) fail('error_not_found', 404);
+        $email = $share['recipient_email'];
+        $emails->schedule('mindspace', [$id], $email, $emails->recipient($email, (int) $share['owner_user_id']), !$share['recipient_user_id']);
+    }
+    public function pendingInvitation(int $id): ?array
+    {
+        $this->requireSchema();
+        $share = $this->db->one("SELECT s.* FROM mindspace_shares s JOIN users owner ON owner.id=s.owner_user_id AND owner.status='active'
+            JOIN users inviter ON inviter.id=s.inviter_user_id AND inviter.status='active' WHERE s.id=? AND s.status='pending' FOR UPDATE", [$id]);
+        return $share && $this->chain($share, [], true) !== null ? $share : null;
     }
     public function respond(array $data): void
     {

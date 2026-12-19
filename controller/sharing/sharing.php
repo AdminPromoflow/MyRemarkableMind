@@ -11,6 +11,8 @@ final class SharingController
         return match ($action) {
             'group' => $model->group($data),
             'share' => $model->share($data),
+            'claimInvitation' => (new InvitationEmails($this->db, $this->user))->claim($data),
+            'resendInvitation' => (new InvitationEmails($this->db, $this->user))->resend($data),
             'shareMindSpace' => (new MindSpaceShares($this->db, $this->user))->invite($data),
             'respondMindSpaceShare' => (new MindSpaceShares($this->db, $this->user))->respond($data),
             'revokeMindSpaceShare' => (new MindSpaceShares($this->db, $this->user))->revoke($data),
