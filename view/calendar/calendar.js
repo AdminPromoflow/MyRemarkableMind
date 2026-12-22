@@ -465,12 +465,12 @@ function plannerEntryColor(entry) {
 
 // Keep the palette stable across dates and resolve each activity's links once per data snapshot.
 let plannerLinkedCache;
-function plannerLinkedCatalog() {
-  const goals = S.plannerFilterTab === 'goals';
+function plannerLinkedCatalog(tab = S.plannerFilterTab) {
+  const goals = tab === 'goals';
   const items = goals ? S.data.goals?.items : S.data.life?.profiles;
   const links = S.data.goals?.links;
   const cache = plannerLinkedCache;
-  if (cache && cache.tab === S.plannerFilterTab && cache.items === items && cache.count === items?.length
+  if (cache && cache.tab === tab && cache.items === items && cache.count === items?.length
     && cache.links === links && cache.language === S.language) return cache;
   const options = new Map();
   for (const item of items || []) {
@@ -480,15 +480,15 @@ function plannerLinkedCatalog() {
   const colors = plannerFilterColors([...options.keys()].sort((a,b) => a-b).map(key => [key,null]));
   for (const [key,color] of colors) options.get(key).color = color;
   options.set('none',{name:t(goals ? 'planner_no_goal' : 'planner_no_relationship'),color:'#87947A'});
-  plannerLinkedCache = {tab:S.plannerFilterTab,items,count:items?.length,links,language:S.language,options,goalsByEntry:new Map()};
+  plannerLinkedCache = {tab,items,count:items?.length,links,language:S.language,options,goalsByEntry:new Map()};
   return plannerLinkedCache;
 }
 
-function plannerFilterKeys(entry) {
-  if (S.plannerFilterTab === 'categories') return activityCategoryKeys(entry);
-  const {options,goalsByEntry} = plannerLinkedCatalog();
+function plannerFilterKeys(entry,tab = S.plannerFilterTab) {
+  if (tab === 'categories') return activityCategoryKeys(entry);
+  const {options,goalsByEntry} = plannerLinkedCatalog(tab);
   let ids = entry.relationship_ids || [];
-  if (S.plannerFilterTab === 'goals') {
+  if (tab === 'goals') {
     const key = `${entry.kind || 'task'}:${entry.id}`;
     if (!goalsByEntry.has(key)) goalsByEntry.set(key,goalIdsForEntry(entry.kind ? entry : {...entry,kind:'task'}));
     ids = goalsByEntry.get(key);
@@ -497,8 +497,8 @@ function plannerFilterKeys(entry) {
   return keys.length ? keys : ['none'];
 }
 
-function plannerFilterOption(entry,key) {
-  return S.plannerFilterTab === 'categories' ? plannerEntryCategory(entry,key) : plannerLinkedCatalog().options.get(key);
+function plannerFilterOption(entry,key,tab = S.plannerFilterTab) {
+  return tab === 'categories' ? plannerEntryCategory(entry,key) : plannerLinkedCatalog(tab).options.get(key);
 }
 
 function plannerCategoryKey(entry) {
@@ -835,7 +835,9 @@ class CalendarPage extends PageController {
       }
       if (event.target.matches?.('.planner-section-tabs [role=tab]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
         event.preventDefault();
-        const view = event.key === 'Home' ? 'calendar' : event.key === 'End' ? 'pendings' : S.view === 'calendar' ? 'pendings' : 'calendar';
+        const views = Object.keys(plannerSections);
+        const index = views.indexOf(S.view) + (event.key === 'ArrowRight' ? 1 : -1);
+        const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views.at(-1) : views[(index+views.length)%views.length];
         await navigate(view); $(`#planner-section-${view}`).focus(); return;
       }
     });
@@ -863,13 +865,15 @@ class CalendarPage extends PageController {
   }
 
   unmount() {
+    this.week?.unmount();
+    this.week = null;
     this.cancelDrag();
     this.noteObserver?.disconnect();
     this.noteObserver = null;
     this.layoutNote = null;
   }
 
-  isEditing() { return !!this.drag?.started || !!this.savingOrder; }
+  isEditing() { return !!this.drag?.started || !!this.savingOrder || !!this.week?.isEditing(); }
 
   async openDiagramSource(id) {
     if (S.busy || S.sharedWorkspace || this.isEditing()) return;
@@ -1085,6 +1089,10 @@ class CalendarPage extends PageController {
 
   mount() {
     this.unmount();
+    if (S.view === 'week') {
+      this.week = plannerWeek;
+      return this.week.mount();
+    }
     const note = $('.planner-note[data-mode="note"]');
     if (!note) return;
     const entries = plannerNoteEntries(S.date);

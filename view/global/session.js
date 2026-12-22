@@ -8,13 +8,16 @@ class SessionActivity {
     this.checking = false;
     for (const type of ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel', 'touchstart']) {
       document.addEventListener(type, event => {
-        if (event.isTrusted && !document.hidden) {
-          this.lastActivity = Date.now();
-          // Also cover local editing and navigation that do not make requests.
-          if (S.user && this.lastActivity - this.lastSentActivity >= 10000) void this.check();
-        }
+        if (event.isTrusted) this.record();
       }, {capture: true, passive: true});
     }
+  }
+
+  record() {
+    if (document.hidden) return;
+    this.lastActivity = Date.now();
+    // Also cover local editing and navigation that do not make requests.
+    if (S.user && this.lastActivity - this.lastSentActivity >= 10000) void this.check();
   }
 
   headers() {

@@ -87,7 +87,58 @@ def run(owner, other, guest, check):
     for tid in [task_id, weekly, monthly, yearly]: owner.request('deleteCalendarTask', {'id':tid})
     check(not any(c['task_id'] in [task_id,weekly,monthly,yearly] for c in owner.data()['calendar']['completions']), 'Deleting recurring tasks also removes their completion records')
     test_schedule_range(owner, check)
+    test_week_moves(owner, other, guest, check)
     test_categories(owner, other, guest, task, check)
+
+
+def test_week_moves(owner, other, guest, check):
+    def move(kind, activity_id, date, time):
+        data = owner.data()
+        rows = data['habits'] if kind == 'habit' else data['calendar']['tasks']
+        entry = next(row for row in rows if row['id'] == activity_id)
+        before = {key: entry[key] for key in ('recurrence', 'start_date', 'scheduled_time', 'end_date', 'end_time')}
+        return {'kind': kind, 'id': activity_id, 'date': date, 'time': time, 'from': before}
+
+    def task_row():
+        return next(row for row in owner.data()['calendar']['tasks'] if row['id'] == task_id)
+
+    task_id = owner.request('saveCalendarEntry', dict(kind='task', name='Backlog', recurrence='pending'))['id']
+    first = move('task', task_id, '2024-12-30', '05:00')
+    guest.request('moveCalendarEntry', first, 401)
+    owner.request('moveCalendarEntry', first, 419, csrf=False)
+    other.request('moveCalendarEntry', first, 404)
+    for invalid in [dict(time='04:30'), dict(time='05:15'), dict(time='24:00'), dict(date='2025-02-29')]:
+        owner.request('moveCalendarEntry', dict(first, **invalid), 422)
+    check(task_row()['recurrence'] == 'pending', 'Unauthorized and invalid drops leave a pending task untouched')
+    owner.request('moveCalendarEntry', dict(first, name='Ignored'), module='calendar')
+    owner.request('moveCalendarEntry', dict(first, time='07:30'), 409)
+    row = task_row()
+    check((row['name'], row['start_date'], row['scheduled_time'], row['recurrence']) == ('Backlog', '2024-12-30', '05:00:00', 'once'),
+          'A weekly drop updates only scheduling fields and rejects a stale second drop')
+    owner.request('completeCalendarTask', dict(id=task_id, date='2024-12-30', completed=True))
+    owner.request('moveCalendarEntry', move('task', task_id, '2025-01-01', '12:00'), 409)
+    owner.request('moveCalendarEntry', move('task', task_id, '2024-12-30', '12:00'))
+    check(any(c['task_id'] == task_id and c['completed_on'] == '2024-12-30' for c in owner.data()['calendar']['completions']),
+          'Moving a completed task within its day preserves completion and a different day is rejected')
+    owner.request('saveCalendarEntry', dict(id=task_id, name='Evening', start_date='2024-12-31', scheduled_time='18:15', end_time='19:00'))
+    owner.request('moveCalendarEntry', move('task', task_id, '2025-01-01', '23:30'))
+    row = task_row()
+    check((row['end_date'], row['end_time']) == ('2025-01-02', '00:15:00'), 'A drop across midnight preserves the exact duration')
+    owner.request('moveCalendarEntry', move('task', task_id, '2025-01-04', '06:30'))
+    row = task_row()
+    check((row['end_date'], row['end_time']) == ('2025-01-04', '07:15:00'), 'A second move brings the finish back to the same day')
+    owner.request('deleteCalendarTask', {'id':task_id})
+
+    habit = owner.request('saveCalendarEntry', dict(kind='habit', name='Review', recurrence='pending'))['id']
+    start = move('habit', habit, '2024-12-30', '10:30')
+    other.request('moveCalendarEntry', start, 404)
+    owner.request('moveCalendarEntry', start)
+    owner.request('moveCalendarEntry', move('habit', habit, '2024-12-31', '11:30'), 422)
+    owner.request('moveCalendarEntry', move('habit', habit, '2025-01-06', '11:30'))
+    row = next(h for h in owner.data()['habits'] if h['id'] == habit)
+    check((row['recurrence'],row['schedule_days'],row['start_date'],row['scheduled_time']) == ('weekly',[1],'2024-12-30','11:30:00'),
+          'Pending habits start weekly on the selected weekday and rescheduling keeps the series anchor')
+    owner.request('deleteHabit', {'id':habit})
 
 
 def test_schedule_range(owner, check):

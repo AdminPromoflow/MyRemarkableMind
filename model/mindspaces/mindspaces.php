@@ -409,6 +409,17 @@ final class MindSpacesModel extends BaseModel
         return $sheet;
     }
 
+    private static function columnWidths(mixed $widths, int $columns): array
+    {
+        if (!is_array($widths) || count($widths) > $columns) fail('error_validation');
+        foreach ($widths as $letter => $width) {
+            if (!is_string($letter) || !preg_match('/^A?[A-Z]$/D', $letter)) fail('error_validation');
+            $index = strlen($letter) === 1 ? ord($letter) - 64 : 26 + ord($letter[1]) - 64;
+            if ($index > $columns || !is_int($width) || $width < 56 || $width > 800) fail('error_validation');
+        }
+        return $widths;
+    }
+
     private static function cellStyles(mixed $styles, int $rows, int $columns): array
     {
         if (!is_array($styles) || count($styles) > 10400) fail('error_validation');
@@ -424,7 +435,10 @@ final class MindSpacesModel extends BaseModel
                     'bold', 'italic' => is_bool($value),
                     'font_size' => in_array($value, [12,13,14,16,18,20,24], true),
                     'align' => in_array($value, ['left','center','right'], true),
-                    'borders' => in_array($value, ['grid','none','all','bottom'], true),
+                    'borders' => in_array($value, ['grid','none','all','outside','bottom'], true),
+                    'border_sides' => ($style['borders'] ?? null) === 'outside' && is_array($value) && array_is_list($value)
+                        && count($value) <= 4 && !array_filter($value, fn($side) => !in_array($side, ['top','right','bottom','left'], true))
+                        && count(array_unique($value)) === count($value),
                     default => false,
                 };
                 if (!$valid) fail('error_validation');
@@ -485,6 +499,8 @@ final class MindSpacesModel extends BaseModel
                 if ($value !== '') $clean[$key] = $value;
             }
             $sheet = ['rows' => $rows, 'columns' => $columns, 'cells' => (object) $clean];
+            $widths = self::columnWidths(array_key_exists('column_widths', $data) ? $data['column_widths'] : ($existing['column_widths'] ?? []), $columns);
+            if ($widths) $sheet['column_widths'] = (object) $widths;
             $styles = self::cellStyles(array_key_exists('cell_styles', $data) ? $data['cell_styles'] : ($existing['cell_styles'] ?? []), $rows, $columns);
             if ($styles) $sheet['cell_styles'] = (object) $styles;
             $template = $existing['template'] ?? 'blank';

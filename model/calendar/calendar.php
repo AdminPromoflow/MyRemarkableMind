@@ -79,6 +79,39 @@ final class CalendarModel extends BaseModel
         return $this->db->one('SELECT * FROM calendar_tasks WHERE id=? AND owner_user_id=? FOR UPDATE', [$id, $this->uid()]) ?? fail('error_not_found', 404);
     }
 
+    // A drop edits only the locked schedule. Never replay the rest of a possibly stale form.
+    public function move(array $d): void
+    {
+        $kind = Validate::choice($d['kind'] ?? null, ['task','habit']);
+        $id = (int) ($d['id'] ?? 0);
+        $date = HabitExceptions::date($d['date'] ?? null);
+        $time = $d['time'] ?? null;
+        if (!is_string($time) || !preg_match('/^(?:0[5-9]|1\d|2[0-3]):(?:00|30)$/D', $time)) fail('error_validation');
+        $habit = $kind === 'habit';
+        $entry = $habit ? $this->habit($id, 'owner', true) : $this->task($id);
+        if ($habit) {
+            if ($entry['status'] !== 'active') fail('error_not_found', 404);
+            $entry['exceptions'] = (new HabitExceptions($this->db, $this->user))->get($id);
+            if (HabitExceptions::excluded($entry, $date)) fail('error_date');
+        }
+        $from = $d['from'] ?? null;
+        foreach (['recurrence','start_date','scheduled_time','end_date','end_time'] as $key) {
+            if (!is_array($from) || !array_key_exists($key, $from) || $from[$key] !== $entry[$key]) fail('planner_week_changed', 409);
+        }
+        if (!empty($entry['pending_completed_on'])) fail('planner_week_changed', 409);
+        if ($entry['recurrence'] === 'once' && $entry['start_date'] !== $date) {
+            $completed = $habit
+                ? $this->db->one('SELECT 1 FROM habit_completions WHERE habit_id=? AND completed_on=?', [$id,$entry['start_date']])
+                : $this->db->one('SELECT 1 FROM calendar_task_completions WHERE task_id=? AND completed_on=?', [$id,$entry['start_date']]);
+            if ($completed) fail('planner_week_completed', 409);
+        }
+        [$repeat,$days,$start,$end,$hour,$endTime] = Schedule::moved($entry,$date,$time,$habit);
+        $table = $habit ? 'habits' : 'calendar_tasks';
+        $this->db->run("UPDATE $table SET recurrence=?,schedule_days=?,start_date=?,end_date=?,scheduled_time=?,end_time=? WHERE id=? AND owner_user_id=?",
+            [$repeat,$days,$start,$end,$hour,$endTime,$id,$this->uid()]);
+        if ($habit) $this->activity($id, 'habit_updated');
+    }
+
     public function save(array $d): array
     {
         $source = $this->source($d);

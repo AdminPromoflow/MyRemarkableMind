@@ -1,0 +1,47 @@
+.auth-language {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.calculator-top .voice-toggle {
+  margin-left: auto;
+  color: #b8b8bd;
+}
+.voice-toggle[aria-pressed="true"] {
+  background: var(--mint);
+  color: #194d42;
+}
+.voice-numbers {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  user-select: none;
+}
+.voice-numbers > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  border: 1.5px solid white;
+  border-radius: 7px;
+  background: #562d89;
+  box-shadow: 0 1px 4px #27153f52;
+  color: white;
+  font: 700 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.voice-numbers > .compact {
+  height: 15px;
+  border-width: 1px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+@media (max-width: 400px) {
+  .topbar-actions { gap: 3px; }
+  .breadcrumb { min-width: 0; }
+  .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media print {
+  .voice-numbers { display: none; }
+}

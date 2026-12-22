@@ -9,6 +9,7 @@ return [
         'view/global/forms.css',
         'view/global/priority.css',
         'view/calendar/calendar.css',
+        'view/calendar/week.css',
         'view/progress/progress.css',
         'view/goals/goals.css',
         'view/sharing/sharing.css',
@@ -31,6 +32,7 @@ return [
         'view/life/life.css',
         'view/life/analysis.css',
         'view/home/diagram-colors.css',
+        'view/global/voice-options.css',
     ],
     'scripts' => [
         'view/global/ui.js',
@@ -69,6 +71,7 @@ return [
         'view/routines/routines.js',
         'view/calendar/task-pickers.js',
         'view/calendar/calendar.js',
+        'view/calendar/week.js',
         'view/progress/progress.js',
         'view/goals/goals.js',
         'view/life/data.js',
@@ -86,6 +89,7 @@ return [
         'view/layout/layout.js',
         'view/layout/mobile-document.js',
         'view/layout/main-scroll.js',
+        'view/global/voice-options.js',
         'view/global/application.js',
     ],
     'templates' => [

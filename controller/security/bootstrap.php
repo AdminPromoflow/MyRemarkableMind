@@ -124,7 +124,7 @@ function beginSession(): void
     session_start();
     $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 }
-function securityHeaders(): void
+function securityHeaders(bool $allowMicrophone = false): void
 {
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
@@ -133,7 +133,8 @@ function securityHeaders(): void
     header(
         "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     );
-    header('Permissions-Policy: camera=(self), microphone=(), geolocation=()');
+    $microphone = $allowMicrophone ? '(self)' : '()';
+    header("Permissions-Policy: camera=(self), microphone=$microphone, geolocation=()");
     if (config('secure_cookies')) {
         header('Strict-Transport-Security: max-age=31536000');
     }

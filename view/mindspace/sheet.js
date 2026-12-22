@@ -67,8 +67,13 @@ class MindSpaceSheet {
     if (typeof style.italic === 'boolean') text.push(`font-style:${style.italic ? 'italic' : 'normal'}`);
     if (['left','center','right'].includes(style.align)) text.push(`text-align:${style.align}`);
     if ([12,13,14,16,18,20,24].includes(style.font_size)) text.push(`font-size:${style.font_size / 16}rem`, `height:${Math.max(32, style.font_size + 16)}px`);
-    const ink = color(style.border_color) ? style.border_color : 'var(--line)';
+    const ink = color(style.border_color) ? style.border_color : style.border_color === undefined ? 'var(--ink)' : 'var(--line)';
     if (style.borders === 'all') border.push(`border:1px solid ${ink}`);
+    if (style.borders === 'outside') {
+      for (const side of ['top','right','bottom','left']) {
+        if (!Array.isArray(style.border_sides) || style.border_sides.includes(side)) border.push(`border-${side}:3px solid ${ink}`);
+      }
+    }
     if (style.borders === 'bottom') border.push(`border-bottom:2px solid ${ink}`);
     if (style.borders === 'none') border.push('border-color:transparent');
     return {text:text.join(';'), border:border.join(';')};
@@ -80,6 +85,34 @@ class MindSpaceSheet {
     // Keep stored addresses stable for formulas, links and existing receipts.
     if (sheet.template === 'ledger' && sheet.invoice_column === 'G' && sheet.columns > 7) return [...columns.filter(column => column !== 6),6];
     return columns;
+  }
+  static minColumnWidth = 56;
+  static maxColumnWidth = 800;
+  static clampWidth(width) {
+    return Math.min(this.maxColumnWidth, Math.max(this.minColumnWidth, Math.round(width)));
+  }
+  static columnWidth(sheet, letter) {
+    const saved = sheet.column_widths?.[letter];
+    if (Number.isInteger(saved)) return this.clampWidth(saved);
+    if (sheet.template !== 'ledger') return 113;
+    if (letter === sheet.invoice_column) return 181;
+    if (sheet.finance && ['C',sheet.finance.type_column,sheet.finance.project_column].includes(letter)) return 201;
+    return letter === 'B' ? 141 : 101;
+  }
+  static outline(sheet, keys) {
+    // Neighbors follow the displayed columns, including receipts at the far right.
+    const selected = new Set(keys), letters = this.columnOrder(sheet).map(this.column), edges = new Map();
+    const contains = (column, number) => column && selected.has(`${column}${number}`);
+    for (const key of keys) {
+      const [row,col] = this.address(key), letter = this.column(col), index = letters.indexOf(letter);
+      const sides = [];
+      if (!contains(letter,row)) sides.push('top');
+      if (!contains(letters[index+1],row+1)) sides.push('right');
+      if (!contains(letter,row+2)) sides.push('bottom');
+      if (!contains(letters[index-1],row+1)) sides.push('left');
+      edges.set(key,sides);
+    }
+    return edges;
   }
   static invoiceCell(sheet, key) {
     const [row, col] = this.address(key);

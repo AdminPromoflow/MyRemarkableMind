@@ -212,7 +212,7 @@
 .ms-bank-register .ms-banks-heading { margin-bottom:10px; }
 .ms-sheet .ms-bank-register .ms-bank-register-empty { padding:34px 16px; text-align:center; color:var(--muted); white-space:normal; }
 @media(max-width:600px) { .ms-banks-heading { align-items:start; flex-direction:column; }.ms-bank-connection { padding:18px 14px; } }
-.ms-sheet.ms-ledger .has-choice input { width:200px; padding-right:28px; text-align:left; }
+.ms-sheet.ms-ledger .has-choice input { padding-right:28px; text-align:left; }
 .ms-finance-choice { position:absolute; bottom:2px; right:2px; width:24px; height:26px; border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--purple-dark); cursor:pointer; z-index:4; }
 .ms-finance-options { position:fixed; z-index:1000; width:290px; max-width:calc(100vw - 16px); max-height:min(350px,70vh); overflow:auto; padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 35px #0003; }
 .ms-finance-options button { display:block; text-align:left; width:100%; border:0; padding:10px; border-radius:6px; background:transparent; color:var(--ink); font:inherit; cursor:pointer; overflow-wrap:anywhere; }
@@ -300,10 +300,20 @@ body[data-theme='dark'] .ms-finance-filter-panel input[type='date'] { color-sche
 .ms-formula-bar input { flex: 1; min-width: 0; padding: 5px 8px; font-family: monospace; }
 .ms-sheet-scroll { overflow: auto; max-height: 55vh; border: 1px solid var(--line); }
 .ms-sheet table { border-collapse: separate; border-spacing: 0; font: 400 .8125rem system-ui,sans-serif; width: max-content; }
+.ms-sheet-scroll table[role="grid"] { table-layout:fixed; width:0; }
+.ms-sheet-scroll thead th:first-child { width:42px; position:sticky; left:0; z-index:2; }
 .ms-sheet th, .ms-sheet td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0; }
 .ms-sheet th { min-width: 36px; height: 30px; background: var(--lavender-wash); color: var(--purple-dark); text-align: center; font-weight: 500; }
 .ms-sheet thead th { position: sticky; top: 0; z-index: 2; }.ms-sheet tbody th { position: sticky; left: 0; z-index: 1; }
-.ms-sheet td input { display: block; border: 0; border-radius: 0; box-shadow: none; padding: 6px 8px; width: 112px; height: 32px; background: var(--surface); color: var(--ink); font: inherit; }
+.ms-sheet-scroll thead { position:sticky; top:0; z-index:4; }
+.ms-sheet-scroll thead th[scope="col"] { position:relative; z-index:auto; }
+.ms-sheet-cell { isolation:isolate; }
+.ms-column-resize { position:absolute; z-index:1; top:0; bottom:0; right:-6px; width:12px; cursor:col-resize; touch-action:none; user-select:none; }
+.ms-column-resize::before { content:''; position:absolute; inset:5px 5px; border-radius:2px; background:var(--lavender); }
+.ms-column-resize:is(:hover,:focus-visible,.is-resizing)::before { inset:0 4px; background:var(--purple-dark); }
+.ms-column-resize.is-resizing::after { content:attr(aria-valuenow) ' px'; position:absolute; top:3px; right:12px; padding:4px 6px; white-space:nowrap; background:var(--ink); color:var(--surface); font-size:.75rem; border-radius:4px; }
+.ms-sheet-scroll.is-resizing, .ms-sheet-scroll.is-resizing * { cursor:col-resize; user-select:none; }
+.ms-sheet td input { display: block; border: 0; border-radius: 0; box-shadow: none; padding: 6px 8px; width: 100%; height: 32px; background: var(--surface); color: var(--ink); font: inherit; }
 .ms-sheet td input:focus { outline: 2px solid var(--purple); outline-offset: -2px; }
 .ms-sheet td.is-selected .ms-sheet-cell::after { content: ''; position: absolute; inset: 0; background: #9071bd26; box-shadow: inset 0 0 0 1px var(--purple); pointer-events: none; z-index: 3; }
 .ms-sheet-scroll.is-selecting, .ms-sheet-scroll.is-selecting input { user-select: none; }
@@ -331,11 +341,35 @@ body[data-theme='dark'] .ms-finance-filter-panel input[type='date'] { color-sche
 .ms-template-preview-blank i { background: var(--surface); opacity: 1; }
 .ms-template-card:last-child { grid-column: 1/-1; }
 .ms-template-card:last-child .ms-template-preview { display: none; }
-.ms-sheet-main { min-width: 0; }
-.ms-sheet-settings { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; color: var(--muted); font-size: .875rem; }
+.ms-sheet-main { min-width:0; container:sheet / inline-size; }
+.ms-sheet-settings { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center; gap:4px 12px; margin-bottom:8px; color:var(--ink); font-size:.8125rem; }
+.ms-format-tools { display:flex; gap:2px; }
+.ms-sheet-settings button, .ms-format-tools label { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:5px 9px; border-radius:7px; cursor:pointer; font-weight:500; }
+.ms-sheet-settings button:hover, .ms-format-tools label:hover, .ms-sheet-settings [aria-pressed="true"] { background:var(--lavender-wash); color:var(--purple-dark); }
+.ms-sheet-settings [aria-pressed="true"] { box-shadow:inset 0 0 0 1px var(--lavender); }
+.ms-border-icon { width:17px; height:17px; border:3px solid currentColor; border-radius:2px; }
+[data-ms-border="all"] .ms-border-icon { border-width:1px; background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat,linear-gradient(currentColor,currentColor) center/100% 1px no-repeat; }
+.ms-format-tools input[type="color"] { width:23px; height:23px; min-height:0; padding:2px; border:1px solid var(--lavender); border-radius:5px; cursor:pointer; }
+.ms-format-tools input::-webkit-color-swatch-wrapper { padding:0; }
+.ms-format-tools input::-webkit-color-swatch { border:0; border-radius:2px; }
+.ms-format-tools input::-moz-color-swatch { border:0; border-radius:2px; }
+.ms-format-selection { text-align:right; color:var(--muted); font-size:.75rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ms-sheet-settings strong { color: var(--ink); }
-.ms-sheet-settings .btn { display: inline-flex; align-items: center; gap: 7px; }
+.ms-format-settings { color:var(--purple-dark); }
 .ms-sheet-settings svg { width: 17px; height: 17px; }
+@container sheet (max-width: 785px) {
+  .ms-sheet-settings { grid-template-columns:1fr auto; }
+  .ms-format-selection { text-align:left; padding-left:9px; }
+  .ms-format-settings { justify-self:end; }
+}
+@container sheet (max-width: 510px) {
+  .ms-sheet-settings { grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+  .ms-format-tools { display:contents; }
+  .ms-sheet-settings button, .ms-format-tools label { min-height:40px; justify-content:flex-start; gap:6px; padding:4px 6px; }
+  .ms-format-selection { padding-left:6px; white-space:normal; }
+  .ms-format-settings { justify-self:stretch; }
+  .ms-border-icon, .ms-format-tools input[type="color"] { flex-shrink:0; }
+}
 .ms-style-context { margin-top: 0; color: var(--muted); }
 .ms-style-context strong { color: var(--ink); }
 .ms-style-colors { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
@@ -353,7 +387,8 @@ body[data-theme='dark'] .ms-finance-filter-panel input[type='date'] { color-sche
   #ms-cell-style-form .form-footer { flex-wrap: wrap; }
 }
 .ms-ledger .ms-sheet-layout { display: grid; grid-template-columns: minmax(0,1fr) 190px; gap: 16px; align-items: start; }
-.ms-invoice-cell { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 150px; width: 100%; min-height: 36px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .75rem; cursor: pointer; }
+.ms-invoice-cell { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 36px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .75rem; cursor: pointer; }
+.ms-invoice-cell span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .ms-invoice-cell svg { width: 17px; height: 17px; flex-shrink: 0; }
 .ms-invoice-cell.has-invoice { color: var(--purple-dark); font-weight: 600; }
 .ms-invoice-cell:hover, .ms-invoice-cell:focus-visible { background: var(--lavender-wash); outline: 2px solid var(--purple); outline-offset: -2px; }
@@ -375,10 +410,9 @@ body[data-theme='dark'] .ms-finance-filter-panel input[type='date'] { color-sche
 .ms-ledger-live { display: block; color: var(--muted); font-size: .6875rem; }
 .ms-ledger-live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--purple); }
 .ms-ledger-summary .ms-ledger-error { color: #ba3c5e; margin-bottom: 12px; }
-.ms-sheet .ms-template-header > * { position: sticky; top: 30px; z-index: 2; }
+.ms-sheet .ms-template-header > * { position: sticky; top: 30px; z-index: 2; background:var(--lavender-wash); }
+.ms-sheet .ms-template-header > th { z-index:3; }
 .ms-sheet .ms-template-header input { font-weight: 600; background: var(--lavender-wash); }
-.ms-ledger td input { width: 100px; }
-.ms-ledger td:nth-child(3) input { width: 140px; }
 .ms-ledger td:nth-child(n+5) input { text-align: right; font-variant-numeric: tabular-nums; }
 .ms-sheet .ms-month-row input, .ms-sheet .ms-month-row th { background: hsl(var(--ms-month-hue) 55% 94%); }
 .ms-sheet .ms-month-start > * { border-top: 2px solid hsl(var(--ms-month-hue) 40% 70%); }

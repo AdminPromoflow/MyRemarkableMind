@@ -18,6 +18,44 @@ final class Schedule
         return [$recurrence, $days, $start, $end, $time, self::validateRule($d['recurrence_rule'] ?? null, $recurrence, $start), $endTime];
     }
 
+    public static function moved(array $entry, string $date, string $time, bool $habit): array
+    {
+        $repeat = $entry['recurrence'];
+        $days = $entry['schedule_days'];
+        $start = $entry['start_date'];
+        $end = $entry['end_date'];
+        $endTime = $entry['end_time'];
+        if ($repeat === 'pending') {
+            $repeat = $habit ? 'weekly' : 'once';
+            $days = Validate::days($habit ? [(int) (new DateTimeImmutable($date))->format('N')] : range(1,7));
+            return [$repeat,$days,$date,null,$time,null];
+        }
+        $once = $repeat === 'once';
+        if (!$once && !self::occurs($entry,$date)) fail('planner_week_repeat_day');
+
+        // Use wall-clock minutes. For a series, end_date is the last repeat, not its duration.
+        $origin = new DateTimeImmutable($start.' '.($entry['scheduled_time'] ?? '00:00'), new DateTimeZone('UTC'));
+        $target = new DateTimeImmutable($date.' '.$time, new DateTimeZone('UTC'));
+        if ($endTime && !$entry['scheduled_time']) {
+            // The daily planner places end-only activities by their finish time.
+            $endTime = $time;
+            $time = null;
+        } elseif ($endTime) {
+            $finish = new DateTimeImmutable(($once && $end ? $end : $start).' '.$endTime, new DateTimeZone('UTC'));
+            if ($finish < $origin) $finish = $finish->modify('+1 day');
+            $moved = $target->add($origin->diff($finish));
+            $endTime = $moved->format('H:i');
+            if ($once && ($end || $moved->format('Y-m-d') !== $date)) $end = $moved->format('Y-m-d');
+        }
+        if ($once && $end && (!$endTime || !$entry['scheduled_time'])) {
+            $span = (new DateTimeImmutable($start))->diff(new DateTimeImmutable($end));
+            $end = $target->add($span)->format('Y-m-d');
+        }
+        if ($end) HabitExceptions::date($end);
+        if (!$once && $end === $start && $time && $endTime && $time > $endTime) fail('error_end_before_start');
+        return [$repeat,$days,$once ? $date : $start,$end,$time,$endTime];
+    }
+
     private static function time(mixed $value): ?string
     {
         if ($value === null || $value === '') return null;

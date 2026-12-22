@@ -9,6 +9,7 @@ final class CalendarController
         $model = new CalendarModel($this->db, $this->user);
         return match ($action) {
             'saveCalendarEntry' => $model->save($data),
+            'moveCalendarEntry' => $model->move($data),
             'completeCalendarTask' => $model->complete($data),
             'deleteCalendarTask' => $model->delete($data),
             'saveCalendarOrder' => $model->saveOrder($data),

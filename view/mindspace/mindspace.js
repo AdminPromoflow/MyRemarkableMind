@@ -68,6 +68,7 @@ class MindSpace extends PageController {
   }
 
   reset() {
+    this.editor?.cancelColumnResize?.();
     this.editor?.cancelRowDrag?.();
     this.editor?.finance?.closeChoices();
     this.closeMenu();

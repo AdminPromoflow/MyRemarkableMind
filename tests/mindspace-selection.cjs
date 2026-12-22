@@ -104,6 +104,70 @@ function editFixture() {
   f.editor.sheet();
   return f;
 }
+
+test('a thick outline replaces a grid, including interior cells, without replacing colors or formulas',()=>{
+  const f=editFixture(),{editor,space,Sheet}=f;
+  const cells={...space.draft.cells};
+  space.draft.cell_styles={B2:{italic:true},E5:{bold:true}};
+  editor.selectCell('D4');editor.selectCell('B2',{extend:true});
+  editor.quickFormat('borders','all');
+  editor.quickFormat('borders','outside');
+  editor.quickFormat('background','#fafafa');
+  editor.quickFormat('color','#222222');
+  const styles=space.draft.cell_styles;
+  assert.deepEqual([...styles.B2.border_sides],['top','left']);
+  assert.deepEqual([...styles.C2.border_sides],['top']);
+  assert.deepEqual([...styles.C3.border_sides],[]);
+  assert.deepEqual([...styles.D4.border_sides],['right','bottom']);
+  assert.equal(editor.selectionStyle(editor.selectionKeys()).borders,'outside');
+  assert.equal(editor.selectionStyle(['C3']).borders,undefined);
+  assert.equal(Sheet.format(styles.C3).border,'');
+  assert.equal(Sheet.format(styles.B2).border,'border-top:3px solid var(--ink);border-left:3px solid var(--ink)');
+  assert.equal(styles.B2.italic,true);assert.deepEqual(styles.E5,{bold:true});
+  editor.quickFormat('borders','all');
+  for(const key of editor.selectionKeys()) {
+    const style=space.draft.cell_styles[key];
+    assert.equal('border_sides' in style,false);
+    assert.equal(Sheet.format(style).border,'border:1px solid var(--ink)');
+    assert.equal(style.background,'#fafafa');assert.equal(style.color,'#222222');
+  }
+  assert.deepEqual(space.draft.cells,cells);assert.equal(f.changes,5);
+});
+
+test('outline follows visible neighbors, separated cells, and a single cell at the sheet edge',()=>{
+  const {editor,space}=editFixture();
+  Object.assign(space.draft,{template:'ledger',invoice_column:'G',columns:9});
+  editor.selectCell('H2');editor.selectCell('F2',{extend:true});
+  assert.equal(editor.selectionLabel(),'F2:H2 · 2 cells');
+  editor.selectCell('G2',{add:true});
+  editor.quickFormat('borders','outside');
+  const styles=space.draft.cell_styles;
+  assert.deepEqual([...styles.F2.border_sides],['top','bottom','left']);
+  assert.deepEqual([...styles.H2.border_sides],['top','right','bottom']);
+  assert.deepEqual([...styles.G2.border_sides],['top','right','bottom','left']);
+  assert.equal(styles.I2,undefined);
+  editor.selectCell('A1');editor.quickFormat('borders','outside');
+  assert.equal(space.draft.cell_styles.A1.border_sides.length,4);
+  editor.applyCellStyle(['A1'],{},new Set(['borders']));
+  assert.equal(space.draft.cell_styles.A1,undefined);
+});
+
+test('column widths follow letters, including AA and AZ, with hidden editing tools for viewers',()=>{
+  const f=editFixture(),{editor,space,Sheet}=f;
+  Object.assign(space.draft,{columns:52,column_widths:{A:158,AA:242,AZ:400}});
+  assert.equal(Sheet.columnWidth(space.draft,'AA'),242);
+  assert.equal(Sheet.clampWidth(0),56);assert.equal(Sheet.clampWidth(9999),800);
+  assert.match(editor.sheet(),/width:400px">AZ<span[^>]*data-ms-resize-column="AZ"/);
+  editor.quickFormat('background','red;position:fixed');editor.quickFormat('borders','unknown');
+  assert.equal(f.changes,0);
+  space.can=()=>false;
+  const html=editor.sheet();
+  assert.match(html,/width:158px">A<\/th>/);
+  assert.doesNotMatch(html,/data-ms-(?:border|color|resize-column)=/);
+  editor.quickFormat('borders','outside');editor.quickFormat('color','#ffffff');
+  assert.equal(f.changes,0);
+});
+
 function clipboard(text='') {
   const values=new Map([['text/plain',text]]);
   return {get types(){return [...values.keys()];},getData:type=>values.get(type)||'',setData:(type,value)=>values.set(type,value)};

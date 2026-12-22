@@ -1,4 +1,15 @@
 const personalNav = ['home', 'mindspaces', 'life', 'calendar', 'goals', 'progress', 'sharing', 'settings', 'profile'];
+const plannerSections = {
+  calendar: ['calendar','calendar'],
+  pendings: ['planner_pendings','clock'],
+  week: ['planner_week','table'],
+};
+const personalViews = ['home','mindspaces','life',...Object.keys(plannerSections),'habits','goals','progress'];
+
+function pageTitleKey() {
+  return plannerSections[S.view]?.[0] || ({habits:'categories',categoryWeek:'weekly_plan',routine:'routine'})[S.view] || S.view;
+}
+
 const adminNav = [
   'overview',
   'users',
@@ -22,7 +33,7 @@ function hasMindSpaceTarget() {
 }
 function initialPersonalView() {
   const requested = new URL(location.href).searchParams.get('view');
-  return hasMindSpaceTarget() || requested === 'mindspaces' ? 'mindspaces' : ['life','calendar','pendings','habits','goals','progress'].includes(requested) ? requested : 'home';
+  return hasMindSpaceTarget() ? 'mindspaces' : personalViews.includes(requested) ? requested : 'home';
 }
 function updateNotificationBadge() {
   const bell = document.querySelector('[data-action="notifications"]');
@@ -36,7 +47,7 @@ function render() {
   document.documentElement.lang = S.language;
   document.body.dataset.calculator = String(calculator);
   document.body.dataset.theme = S.user?.theme || 'light';
-  document.title = `MyRemarkable Mind · ${t(S.mode === 'admin' ? 'admin_dashboard' : S.view === 'pendings' ? 'planner_pendings' : S.view === 'habits' ? 'categories' : S.view === 'categoryWeek' ? 'weekly_plan' : S.view === 'routine' ? 'routine' : S.view)}`;
+  document.title = `MyRemarkable Mind · ${t(S.mode === 'admin' ? 'admin_dashboard' : pageTitleKey())}`;
   pageControllers.calendar.unmount();
   pageControllers.goals?.endDrag();
   if (calculator) document.title = t('calculator_title');
@@ -44,12 +55,13 @@ function render() {
   $('#app').innerHTML = calculator ? calculatorPage() : S.user && !S.setupToken && !S.resetToken ? shell() : authPage();
   if (calculator) pageControllers.calculator.paint();
   mobileDocumentView.sync();
-  if (S.user && S.mode === 'personal' && S.view === 'calendar') pageControllers.calendar.mount();
+  if (S.user && S.mode === 'personal' && ['calendar','week'].includes(S.view)) pageControllers.calendar.mount();
   if (S.user && S.mode === 'personal' && ((S.view === 'mindspaces' && hasMindSpaceTarget()) || S.sharedWorkspace)) {
     pageControllers.home.mount();
     if (S.sharedWorkspace) mountSharedWorkspace();
   }
   mainScrollNavigation.sync();
+  voiceOptions.sync();
   if (S.user && S.mode === 'personal') pageControllers.life.mount();
   if (S.user && S.mode === 'personal') pageControllers.lifeAnalysis.mount();
 }
@@ -57,6 +69,7 @@ function render() {
 function shell() {
   const admin = S.mode === 'admin';
   const nav = admin ? adminNav : personalNav;
+  const activeView = Object.hasOwn(plannerSections,S.view) || ['habits','routine','categoryWeek'].includes(S.view) ? 'calendar' : S.view;
   const pending = [...S.data.incoming, ...(S.data.mindspace_shares?.incoming || [])].filter((n) => n.status === 'pending').length;
   // Resolve the selected document before highlighting its MindSpace in navigation.
   const content = admin ? adminPage() : personalPage();
@@ -70,7 +83,7 @@ function shell() {
           !admin && v === 'sharing' ? sharingSidebar(pending) :
           !admin && v === 'mindspaces' ? pageControllers.home.mindspace.sidebar() :
           !admin && v === 'life' ? pageControllers.life.sidebar() :
-          `<button data-view="${v}" class="nav-item ${S.view === v || (v === 'calendar' && ['pendings','habits','routine', 'categoryWeek'].includes(S.view)) ? 'active' : ''}" ${S.view === v || (v === 'calendar' && ['pendings','habits','routine','categoryWeek'].includes(S.view)) ? 'aria-current="page"' : ''}>${icon({ mindspaces: 'overview', users: 'sharing', requests: 'book', templates: 'habits', statistics: 'progress' }[v] || v)}<span>${t(v)}</span>${v === 'sharing' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`
+          `<button data-view="${v}" class="nav-item ${activeView === v ? 'active' : ''}" ${activeView === v ? 'aria-current="page"' : ''}>${icon({ mindspaces: 'overview', users: 'sharing', requests: 'book', templates: 'habits', statistics: 'progress' }[v] || v)}<span>${t(v)}</span>${v === 'sharing' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`
       )
       .join(''),
     reminderIcon: icon('leaf'),
@@ -88,9 +101,7 @@ function shell() {
     menuIcon: icon('menu'),
     dashboardLabel: t(admin ? 'admin_dashboard' : 'personal_dashboard'),
     breadcrumbIcon: icon('chevron'),
-    pageTitle: t(
-      S.view === 'pendings' ? 'planner_pendings' : S.view === 'habits' ? 'categories' : S.view === 'categoryWeek' ? 'weekly_plan' : S.view === 'routine' ? 'routine' : S.view
-    ),
+    pageTitle: t(pageTitleKey()),
     languageSwitch: langSwitch(),
     notificationsLabel: esc(notificationLabel()),
     bellIcon: icon('bell'),
@@ -115,6 +126,7 @@ function personalPage() {
       settings: categoriesPage,
       calendar: calendarPage,
       pendings: plannerPendingsPage,
+      week: () => plannerWeek.render(),
       progress: progressPage,
       goals: goalsPage,
       categories: categoriesPage,
@@ -122,8 +134,8 @@ function personalPage() {
       profile: profilePage,
     }[S.view] || (() => pageControllers.home.mindspace.homeList())
   )();
-  if (!['calendar','pendings'].includes(S.view)) return content;
-  return `<div class="planner-section-tabs" role="tablist" aria-label="${esc(t('planner_sections'))}">${['calendar','pendings'].map(view=>`<button id="planner-section-${view}" role="tab" aria-selected="${view === S.view}" aria-controls="planner-section-content" tabindex="${view === S.view ? 0 : -1}" data-view="${view}">${icon(view === 'calendar' ? 'calendar' : 'clock')}${t(view === 'calendar' ? 'calendar' : 'planner_pendings')}</button>`).join('')}</div><section id="planner-section-content" role="tabpanel" aria-labelledby="planner-section-${S.view}">${content}</section>`;
+  if (!Object.hasOwn(plannerSections,S.view)) return content;
+  return `<div class="planner-section-tabs" role="tablist" aria-label="${esc(t('planner_sections'))}">${Object.entries(plannerSections).map(([view,[label,symbol]])=>`<button id="planner-section-${view}" role="tab" aria-selected="${view === S.view}" aria-controls="planner-section-content" tabindex="${view === S.view ? 0 : -1}" data-view="${view}">${icon(symbol)}${t(label)}</button>`).join('')}</div><section id="planner-section-content" role="tabpanel" aria-labelledby="planner-section-${S.view}">${content}</section>`;
 }
 
 async function navigate(view, {taskId} = {}) {
@@ -155,10 +167,11 @@ async function navigate(view, {taskId} = {}) {
     view !== 'profile'
   )
     view = 'overview';
-  if (S.mode === 'personal' && ['home', 'mindspaces', 'life', 'calendar','pendings','habits','goals','progress'].includes(view)) {
+  if (S.mode === 'personal' && personalViews.includes(view)) {
     const url = new URL(location.href);
-    for (const key of ['view', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'file', 'life_id', 'life_event', 'life_return', 'life_analysis']) url.searchParams.delete(key);
+    for (const key of ['view', 'week', 'diagram', 'topic', 'item', 'folder', 'space', 'cell', 'card', 'column', 'habit', 'file', 'life_id', 'life_event', 'life_return', 'life_analysis']) url.searchParams.delete(key);
     if (view !== 'home') url.searchParams.set('view', view);
+    if (view === 'week' && S.view === 'calendar' && S.date) url.searchParams.set('week', monday(S.date));
     history.replaceState(null, '', url.href);
     pageControllers.home.reset();
   }

@@ -59,6 +59,7 @@ const ICONS = {
   chevronDown: 'm6 9 6 6 6-6',
   lock: 'M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3',
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  microphone: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
   logout: 'M9 3H4v18h5M14 8l5 4-5 4M8 12h11',
   folder: 'M3 7V5h6l2 2h10v13H3V7Z',
   table: 'M3 4h18v16H3V4ZM3 9h18M3 14h18M9 4v16M15 4v16',

@@ -67,7 +67,7 @@ class AjaxRequest {
       throw error;
     }
     sessionActivity.update(data.session);
-    if (S.user && body !== null && ['saveDiagram','saveCalendarEntry','completeCalendarTask','deleteCalendarTask','complete','saveHabit','archiveHabit','deleteHabit','saveHabitExceptions','setHabitDayExcluded'].includes(action)) {
+    if (S.user && body !== null && ['saveDiagram','saveCalendarEntry','moveCalendarEntry','completeCalendarTask','deleteCalendarTask','complete','saveHabit','archiveHabit','deleteHabit','saveHabitExceptions','setHabitDayExcluded'].includes(action)) {
       // Only a change signal crosses tabs; each tab reads its authorized current data.
       try { localStorage.setItem(`planner-sync:${location.pathname}:${S.user.id}`, `${Date.now()}:${Math.random()}`); } catch {}
     }
