@@ -127,6 +127,15 @@ def test_week_moves(owner, other, guest, check):
     owner.request('moveCalendarEntry', move('task', task_id, '2025-01-04', '06:30'))
     row = task_row()
     check((row['end_date'], row['end_time']) == ('2025-01-04', '07:15:00'), 'A second move brings the finish back to the same day')
+    resize = dict(move('task',task_id,'2025-01-04','06:00'),until='08:15')
+    for invalid in ['05:55','06:00','24:30',None]:
+        owner.request('moveCalendarEntry',dict(resize,until=invalid),422)
+    owner.request('moveCalendarEntry',resize)
+    row = task_row()
+    check((row['scheduled_time'],row['end_time']) == ('06:00:00','08:15:00'), 'Changing the edges preserves both times including off-grid minutes')
+    owner.request('moveCalendarEntry',dict(move('task',task_id,'2025-01-04','23:00'),until='24:00'))
+    row = task_row()
+    check((row['end_date'],row['end_time']) == ('2025-01-05','00:00:00'), 'Resizing through the final slot stores midnight on the following date')
     owner.request('deleteCalendarTask', {'id':task_id})
 
     habit = owner.request('saveCalendarEntry', dict(kind='habit', name='Review', recurrence='pending'))['id']
@@ -138,6 +147,10 @@ def test_week_moves(owner, other, guest, check):
     row = next(h for h in owner.data()['habits'] if h['id'] == habit)
     check((row['recurrence'],row['schedule_days'],row['start_date'],row['scheduled_time']) == ('weekly',[1],'2024-12-30','11:30:00'),
           'Pending habits start weekly on the selected weekday and rescheduling keeps the series anchor')
+    owner.request('moveCalendarEntry',dict(move('habit',habit,'2025-01-06','10:00'),until='11:30'))
+    row = next(h for h in owner.data()['habits'] if h['id'] == habit)
+    check((row['start_date'],row['end_date'],row['scheduled_time'],row['end_time']) == ('2024-12-30',None,'10:00:00','11:30:00'),
+          'Resizing a habit does not replace the date range of the series')
     owner.request('deleteHabit', {'id':habit})
 
 

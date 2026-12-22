@@ -196,6 +196,16 @@ En **Mi día a día**, la pestaña **Pendientes / Pendings** agrupa las activida
 
 En la lista, marca la casilla junto a una tarea para completarla sin programarla. La tarea sigue visible, tachada y con la fecha de realización en todas sus categorías. Desmarca la casilla para volver a abrirla. La realización cuenta para sus metas y se sincroniza con el diagrama vinculado. Si después la programas, conserva el día real de realización en el historial. Los hábitos pendientes necesitan una programación para registrar avances. Esta función requiere las migraciones `021_planner_pending.sql` y `041_pending_task_completion.sql`.
 
+En **Mi día a día → Semana**, las columnas van de lunes a domingo. Cada fila representa media hora, de las 05:00 a las 23:30, con cierre a las 24:00. Las actividades con horario aparecen automáticamente con su hora exacta. Si hay actividades anteriores a las 05:00, se agrupan encima de la primera fila. Las flechas cambian de semana, **Hoy** vuelve a la actual y recargar conserva la semana elegida.
+
+Los filtros de arriba controlan lo que se ve en la tabla. Los de abajo se aplican solo a **Por programar**. En ambos, elige **Metas**, **Categorías** o **Relaciones** y selecciona una o varias opciones de la segunda fila. **Todas** vuelve a mostrar el conjunto completo. Los hábitos programados aparecen directamente en los días que les corresponden, incluidos los de la fila **Sin hora**.
+
+Arrastra una tarea desde **Por programar** hasta una casilla. Cuando se guarda, sale de la lista inferior. Para moverla de nuevo, arrástrala dentro de la tabla. En el celular usa el asa de puntos o toca la tarea y después el destino. También puedes seleccionarla, cambiar de semana y elegir la nueva casilla. Con el teclado, pulsa **Enter**, mueve el foco con las flechas y confirma con **Enter**. **Esc** cancela la selección. Una casilla vacía abre el formulario con el día y la hora elegidos.
+
+Las actividades sin hora de fin ocupan inicialmente media hora. Arrastra el borde superior para cambiar el inicio o el inferior para ajustar el fin. Con el borde enfocado, usa las flechas arriba y abajo. Las actividades simultáneas se muestran lado a lado. El lápiz de la actividad seleccionada permite editar horas exactas, fechas y repeticiones.
+
+Mover una tarea con inicio y fin conserva su duración. Si ya tiene progreso, solo se puede cambiar su hora dentro del mismo día. Para actividades repetidas, se pide confirmación antes de cambiar el horario de toda la serie y se conservan sus días.
+
 Al crear o editar una tarea, abre **Categoría**, **Metas** o **Relaciones** y marca todas las opciones que correspondan. Las flechas abren o cierran las carpetas. También puedes usar **Expandir todo** y **Contraer todo**. Escape cierra primero la lista abierta.
 
 Cada campo muestra primero hasta tres opciones en **Más usadas** y otras tres en **Recientes**, sin carpetas. Cada vínculo nuevo que guardes cuenta una vez. A partir del segundo uso, una opción puede aparecer entre las más usadas. En caso de empate se muestra primero la más reciente. Las casillas de los accesos rápidos y del árbol se mantienen sincronizadas. El historial es personal.

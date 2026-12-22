@@ -56,6 +56,23 @@ final class Schedule
         return [$repeat,$days,$once ? $date : $start,$end,$time,$endTime];
     }
 
+    public static function resized(array $entry, string $date, string $time, mixed $until): array
+    {
+        if (!self::occurs($entry,$date)) fail('planner_week_changed',409);
+        $finish = $until === '24:00' ? '24:00' : self::time($until);
+        if (!$finish || $finish <= $time) fail('error_end_before_start');
+        $end = $entry['end_date'];
+        if ($entry['recurrence'] === 'once') {
+            // An explicit midnight belongs to the next date. A series keeps its last repeat date.
+            $end = $finish === '24:00'
+                ? HabitExceptions::date((new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d'))
+                : ($end ? $date : null);
+        } elseif ($finish === '24:00' && $end === $entry['start_date']) {
+            fail('error_end_before_start');
+        }
+        return [$entry['recurrence'],$entry['schedule_days'],$entry['start_date'],$end,$time,$finish === '24:00' ? '00:00' : $finish];
+    }
+
     private static function time(mixed $value): ?string
     {
         if ($value === null || $value === '') return null;

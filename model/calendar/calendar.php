@@ -86,7 +86,9 @@ final class CalendarModel extends BaseModel
         $id = (int) ($d['id'] ?? 0);
         $date = HabitExceptions::date($d['date'] ?? null);
         $time = $d['time'] ?? null;
-        if (!is_string($time) || !preg_match('/^(?:0[5-9]|1\d|2[0-3]):(?:00|30)$/D', $time)) fail('error_validation');
+        $resize = array_key_exists('until', $d);
+        if (!is_string($time) || !preg_match('/^(?:0[5-9]|1\d|2[0-3]):[0-5]\d$/D', $time)) fail('error_validation');
+        if (!$resize && !in_array(substr($time,3), ['00','30'], true)) fail('error_validation');
         $habit = $kind === 'habit';
         $entry = $habit ? $this->habit($id, 'owner', true) : $this->task($id);
         if ($habit) {
@@ -105,7 +107,9 @@ final class CalendarModel extends BaseModel
                 : $this->db->one('SELECT 1 FROM calendar_task_completions WHERE task_id=? AND completed_on=?', [$id,$entry['start_date']]);
             if ($completed) fail('planner_week_completed', 409);
         }
-        [$repeat,$days,$start,$end,$hour,$endTime] = Schedule::moved($entry,$date,$time,$habit);
+        [$repeat,$days,$start,$end,$hour,$endTime] = $resize
+            ? Schedule::resized($entry,$date,$time,$d['until'])
+            : Schedule::moved($entry,$date,$time,$habit);
         $table = $habit ? 'habits' : 'calendar_tasks';
         $this->db->run("UPDATE $table SET recurrence=?,schedule_days=?,start_date=?,end_date=?,scheduled_time=?,end_time=? WHERE id=? AND owner_user_id=?",
             [$repeat,$days,$start,$end,$hour,$endTime,$id,$this->uid()]);

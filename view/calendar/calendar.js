@@ -595,9 +595,9 @@ function plannerFlagIcon() {
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="flag-cloth" d="M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0Z"/><path class="flag-pole" d="M5 3v18"/></svg>';
 }
 
-function plannerFilterIcon() {
-  if (S.plannerFilterTab === 'goals') return icon('goals');
-  if (S.plannerFilterTab === 'relationships') return icon('profile');
+function plannerFilterIcon(tab = S.plannerFilterTab) {
+  if (tab === 'goals') return icon('goals');
+  if (tab === 'relationships') return icon('profile');
   return plannerFlagIcon();
 }
 
@@ -818,7 +818,7 @@ class CalendarPage extends PageController {
         next.click();
         return;
       }
-      const filter = event.target.closest?.('.planner-category-filter');
+      const filter = event.target.closest?.('.planner-category-filter[data-category]');
       if (filter && event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
         event.preventDefault();
         const right = event.key === 'ArrowRight', target = right ? filter.nextElementSibling : filter.previousElementSibling;
