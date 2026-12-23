@@ -40,6 +40,8 @@ assert.equal(environment.env.RUTINA_DB_NAME,environment.database);
       beginSession();
       (new Auth(database()))->register(['name'=>'Project tester','email'=>$argv[1],'password'=>$argv[2]]);
     `,email,password],{env:{...process.env,...environment.env}});
+    // Project rows and previews must work even if the former separate script is unavailable.
+    await page.route('**/view/projects/resources.js*',route => route.abort('failed'));
     await page.goto(base);
     await find('#auth-form [name=email]').fill(email);
     await find('#auth-form [name=password]').fill(password);
