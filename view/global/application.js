@@ -145,6 +145,7 @@ const pageControllers = {
   calendar: new CalendarPage(),
   progress: new ProgressPage(),
   goals: new GoalsPage(),
+  projects: new ProjectsPage(),
   life: new LifePage(),
   lifeAnalysis: new LifeAnalysisPage(),
   sharing: new SharingPage(),
@@ -262,7 +263,10 @@ document.addEventListener('submit', async (event) => {
       throw new Error(t('password_mismatch'));
     delete d.confirm_password;
     if (d.recurrence_rule !== undefined) d.recurrence_rule = JSON.parse(d.recurrence_rule);
-    if ($('[data-goal-picker]',form)) d.goal_ids = values.getAll('goal_ids').map(Number);
+    if (action === 'saveProject' || action === 'changeProjectGoals') {
+      delete d.goal_ids;
+      Object.assign(d,pageControllers.projects.selection(form));
+    } else if ($('[data-goal-picker]',form)) d.goal_ids = values.getAll('goal_ids').map(Number);
     Object.assign(d,activityPriorityData(form),habitExceptionsData(form));
     if (['saveHabit', 'saveTemplate'].includes(action))
       d.schedule_days = values.getAll('schedule_days').map(Number);
@@ -298,8 +302,9 @@ document.addEventListener('submit', async (event) => {
       const r = await api(action, d);
       S.csrf = r.csrf;
       S.setupToken = null;
-      history.replaceState(null, '', location.pathname);
-      S.view = 'home';
+      const openProjects = action === 'login' && initialPersonalView() === 'projects';
+      S.view = openProjects ? 'projects' : 'home';
+      history.replaceState(null, '', location.pathname + (openProjects ? '?view=projects' : ''));
       await bootstrap();
     } else if (action === 'shareMindSpace' || action === 'share') {
       await api(action, d);

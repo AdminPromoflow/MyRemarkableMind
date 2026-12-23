@@ -18,6 +18,7 @@ view/
   routines/                       Rutinas
   calendar/                       Calendario
   progress/                       Progreso
+  projects/                       Proyectos y diagrama de metas
   sharing/                        Colaboración
   profile/                        Preferencias de la cuenta
   auth/                           Acceso y recuperación de contraseña
@@ -255,6 +256,14 @@ Las fechas futuras se excluyen. Los períodos sin actividades interrumpen la lí
 En **My Goals / Mis metas**, abre una carpeta y pulsa **Nueva carpeta** para crear una subcarpeta dentro. El campo **Crear dentro de** permite elegir otra ubicación; al editar también permite trasladar una carpeta con sus descendientes. La ruta superior abre cualquier nivel anterior y los selectores de metas muestran la ruta completa de cada carpeta.
 
 Las carpetas se ordenan entre hermanas mediante arrastre o **Alt + flechas**. Al eliminar una carpeta, sus metas y subcarpetas pasan al nivel superior, conservando el progreso y la estructura interna. No se permite mover una carpeta dentro de sí misma ni de sus descendientes. Requiere **036_goal_subfolders.sql** mediante `php bin/migrate.php`; las carpetas existentes permanecen en el nivel principal con su orden. Pruebas: `node --test tests/goals.cjs tests/goal-drag.cjs` y `tests/goal_organization_acceptance.py`, incluida en la suite funcional.
+
+## My Projects / Mis proyectos
+
+En el menú lateral, abre **Mis proyectos** y pulsa **Nuevo proyecto**. Dale un nombre y elige metas de cualquier carpeta de **Mis metas**. También puedes guardar el proyecto vacío o crear una meta desde el selector. Cada línea representa una meta. Pulsa su nombre para editar la meta original. La barra del proyecto indica qué proporción de sus metas se ha marcado como lograda.
+
+Usa las flechas para cambiar el orden o **Elegir metas** para añadir y quitar varias a la vez. Una meta puede aparecer en varios proyectos con un orden distinto en cada uno. La **X** la desvincula de ese proyecto. El lápiz permite cambiar el nombre del proyecto o eliminarlo con confirmación. Las metas, sus carpetas y su progreso se conservan.
+
+Aplica la migración `043_goal_projects.sql` con `php bin/migrate.php`. Las pruebas de `tests/projects_acceptance.py` se ejecutan con `tests/functional.py`. Para probar la interfaz en la base aislada, inicia `python3 tests/serve.py` y ejecuta `node tests/projects-browser.cjs` con Playwright y Chrome.
 
 ## Archivos: carpetas, imágenes y PDFs
 

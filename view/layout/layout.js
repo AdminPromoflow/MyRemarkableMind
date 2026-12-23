@@ -1,10 +1,10 @@
-const personalNav = ['home', 'mindspaces', 'life', 'calendar', 'goals', 'progress', 'sharing', 'settings', 'profile'];
+const personalNav = ['home', 'mindspaces', 'life', 'calendar', 'goals', 'projects', 'progress', 'sharing', 'settings', 'profile'];
 const plannerSections = {
   calendar: ['calendar','calendar'],
   pendings: ['planner_pendings','clock'],
   week: ['planner_week','table'],
 };
-const personalViews = ['home','mindspaces','life',...Object.keys(plannerSections),'habits','goals','progress'];
+const personalViews = ['home','mindspaces','life',...Object.keys(plannerSections),'habits','goals','projects','progress'];
 
 function pageTitleKey() {
   return plannerSections[S.view]?.[0] || ({habits:'categories',categoryWeek:'weekly_plan',routine:'routine'})[S.view] || S.view;
@@ -83,7 +83,7 @@ function shell() {
           !admin && v === 'sharing' ? sharingSidebar(pending) :
           !admin && v === 'mindspaces' ? pageControllers.home.mindspace.sidebar() :
           !admin && v === 'life' ? pageControllers.life.sidebar() :
-          `<button data-view="${v}" class="nav-item ${activeView === v ? 'active' : ''}" ${activeView === v ? 'aria-current="page"' : ''}>${icon({ mindspaces: 'overview', users: 'sharing', requests: 'book', templates: 'habits', statistics: 'progress' }[v] || v)}<span>${t(v)}</span>${v === 'sharing' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`
+          `<button data-view="${v}" class="nav-item ${activeView === v ? 'active' : ''}" ${activeView === v ? 'aria-current="page"' : ''}>${icon({ mindspaces: 'overview', projects: 'branch', users: 'sharing', requests: 'book', templates: 'habits', statistics: 'progress' }[v] || v)}<span>${t(v)}</span>${v === 'sharing' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`
       )
       .join(''),
     reminderIcon: icon('leaf'),
@@ -129,6 +129,7 @@ function personalPage() {
       week: () => plannerWeek.render(),
       progress: progressPage,
       goals: goalsPage,
+      projects: () => pageControllers.projects.view(),
       categories: categoriesPage,
       sharing: sharingPage,
       profile: profilePage,

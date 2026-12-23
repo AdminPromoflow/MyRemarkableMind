@@ -301,6 +301,8 @@ try:
  test_activity_priority(ms_owner, ms_other, guest, check)
  from goal_organization_acceptance import run as test_goal_organization
  test_goal_organization(ms_owner, ms_other, guest, check)
+ from projects_acceptance import run as test_projects
+ test_projects(ms_owner, ms_other, guest, check)
  from life_acceptance import run as test_life
  test_life(ms_owner, ms_other, guest, check)
  from life_analysis_acceptance import run as test_life_analysis

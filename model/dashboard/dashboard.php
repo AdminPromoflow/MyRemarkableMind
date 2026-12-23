@@ -30,6 +30,7 @@ final class DashboardModel extends BaseModel
             'today' => $this->today(),
             'habits' => $habits,
             'goals' => (new GoalsModel($this->db, $this->user))->data(),
+            'projects' => (new ProjectsModel($this->db, $this->user))->data(),
             'calendar' => (new CalendarModel($this->db, $this->user))->data(),
             'completions' => $completions,
             'categories' => $this->db->all(

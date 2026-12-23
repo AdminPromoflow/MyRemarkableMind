@@ -37,7 +37,7 @@ test('Home waits for pending edits before clearing the document URL and editor',
 });
 
 test('a failed save keeps the current document and URL for every navigation destination',async()=>{
-  for (const destination of ['home','mindspaces','calendar','pendings']) {
+  for (const destination of ['home','mindspaces','calendar','pendings','projects']) {
     const f=fixture(), original=f.location.href;
     f.home.mindspace.flush=async()=>false;
     await f.context.navigate(destination);
@@ -46,11 +46,13 @@ test('a failed save keeps the current document and URL for every navigation dest
   }
 });
 
-test('Pendings remains selected after navigation and reload',async()=>{
-  const f=fixture();await f.context.navigate('pendings');
-  assert.equal(f.S.view,'pendings');assert.equal(f.location.href,'http://localhost/?view=pendings');
-  assert.equal(f.context.initialPersonalView(),'pendings');
-});
+for (const view of ['pendings','projects']) {
+  test(`${view} remains selected after navigation and reload`,async()=>{
+    const f=fixture();await f.context.navigate(view);
+    assert.equal(f.S.view,view);assert.equal(f.location.href,'http://localhost/?view='+view);
+    assert.equal(f.context.initialPersonalView(),view);
+  });
+}
 
 test('entering My Day Today preserves category selection and starts the category strip at the left',async()=>{
   const f=fixture();f.context.today=()=> '2026-11-26';
