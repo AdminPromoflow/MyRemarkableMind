@@ -18,7 +18,7 @@ view/
   routines/                       Rutinas
   calendar/                       Calendario
   progress/                       Progreso
-  projects/                       Proyectos y diagrama de metas
+  projects/                       Proyectos, metas y contenido vinculado
   sharing/                        Colaboración
   profile/                        Preferencias de la cuenta
   auth/                           Acceso y recuperación de contraseña
@@ -259,11 +259,15 @@ Las carpetas se ordenan entre hermanas mediante arrastre o **Alt + flechas**. Al
 
 ## My Projects / Mis proyectos
 
-En el menú lateral, abre **Mis proyectos** y pulsa **Nuevo proyecto**. Dale un nombre y elige metas de cualquier carpeta de **Mis metas**. También puedes guardar el proyecto vacío o crear una meta desde el selector. Cada línea representa una meta. Pulsa su nombre para editar la meta original. La barra del proyecto indica qué proporción de sus metas se ha marcado como lograda.
+En **Mis proyectos**, pulsa **Nuevo proyecto** y dale un nombre. Puedes guardarlo vacío, seleccionar metas de **Mis metas** o crear una desde el selector. La barra de progreso indica qué proporción de las metas se ha logrado.
 
-Usa las flechas para cambiar el orden o **Elegir metas** para añadir y quitar varias a la vez. Una meta puede aparecer en varios proyectos con un orden distinto en cada uno. La **X** la desvincula de ese proyecto. El lápiz permite cambiar el nombre del proyecto o eliminarlo con confirmación. Las metas, sus carpetas y su progreso se conservan.
+Usa **Añadir contenido** para crear o buscar diagramas, tableros Kanban–Scrum, hojas de cálculo, notas, relaciones, perfiles de vida, hábitos individuales, listas de hábitos, bibliotecas de archivos y carpetas. Los documentos se guardan en el espacio y la carpeta que elijas. Las relaciones son perfiles de My Life clasificados como vínculos.
 
-Aplica la migración `043_goal_projects.sql` con `php bin/migrate.php`. Las pruebas de `tests/projects_acceptance.py` se ejecutan con `tests/functional.py`. Para probar la interfaz en la base aislada, inicia `python3 tests/serve.py` y ejecuta `node tests/projects-browser.cjs` con Playwright y Chrome.
+Pulsa una fila para desplegarla o volver a cerrarla. Las metas muestran sus tareas, hábitos y tarjetas vinculadas. **Ampliar** abre una ventana centrada. En los documentos, **Abrir en otra pestaña** lleva al editor original y conserva la vista del proyecto. En **Archivos** también puedes subir imágenes y PDF directamente.
+
+Las flechas cambian el orden de las filas dentro de cada proyecto. La **X** quita el vínculo. Al eliminar el proyecto se conservan los originales y su progreso.
+
+Aplica las migraciones pendientes con `php bin/migrate.php`. La 043 crea los proyectos y sus vínculos con metas. La 044 (`044_project_resources.sql`) añade las tablas `project_items` y `project_habits`. Mientras esté pendiente la 044, se puede seguir trabajando con metas. Las pruebas de `tests/projects_acceptance.py` se ejecutan con `tests/functional.py`. Para probar la interfaz en la base aislada, inicia `python3 tests/serve.py` y ejecuta `node tests/projects-browser.cjs` con Playwright y Chrome.
 
 ## Archivos: carpetas, imágenes y PDFs
 

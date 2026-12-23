@@ -49,12 +49,13 @@ class MindSpaceLinkTargets {
     if (target.type === 'cell') return `${t('ms_link_cell')} ${target.id}`;
     return this.choices(item, undefined, target.type).find(choice => choice.id === (target.type === 'column' && target.id === 'todo' ? 'backlog' : target.id))?.label || t('diagram_link_unavailable');
   }
-  static preview(item) {
+  static preview(item, {readOnly = false} = {}) {
     if (item.kind === 'spreadsheet') {
       const sheet = item.content, evaluator = new MindSpaceSheet(sheet);
       return `<table class="ms-link-sheet" aria-label="${esc(item.name)}"><thead><tr><th></th>${Array.from({length:sheet.columns}, (_,column) => `<th scope="col">${MindSpaceSheet.column(column)}</th>`).join('')}</tr></thead><tbody>
         ${Array.from({length:sheet.rows}, (_,row) => `<tr><th scope="row">${row + 1}</th>${Array.from({length:sheet.columns}, (_,column) => {
           const key = `${MindSpaceSheet.column(column)}${row + 1}`, value = evaluator.display(key);
+          if (readOnly) return `<td>${esc(value) || '&nbsp;'}</td>`;
           return `<td><button type="button" data-link-target="${key}" aria-label="${key}${value ? `: ${esc(value)}` : ''}" aria-pressed="false" title="${key}${value ? `: ${esc(value)}` : ''}">${esc(value) || '&nbsp;'}</button></td>`;
         }).join('')}</tr>`).join('')}</tbody></table>`;
     }

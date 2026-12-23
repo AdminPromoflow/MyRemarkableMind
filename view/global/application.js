@@ -5,6 +5,7 @@ async function bootstrap() {
     if (S.user) pageControllers.home.nodeTools.clearClipboard();
     pageControllers.home.reset();
     pageControllers.life.reset();
+    pageControllers.projects.reset();
     pageControllers.lifeAnalysis.reset();
     S.sharedWorkspace = null; S.ownedWorkspace = null; S.sharePerson = null; S.sharingTab = 'all';
     S.sharingSidebarExpanded = undefined;
@@ -295,6 +296,9 @@ document.addEventListener('submit', async (event) => {
     if (['shareMindSpace', 'changeMindSpaceShare'].includes(action)) {
       d.permissions = Object.fromEntries(['edit','move','delete','share'].map(right => [right, values.has(`can_${right}`)]));
       for (const right of ['edit','move','delete','share']) delete d[`can_${right}`];
+    }
+    if (action === 'saveHabit' && form.dataset.projectId) {
+      return await pageControllers.projects.attach(Number(form.dataset.projectId),{type:'habit',create:d});
     }
     if (['register', 'login', 'setup'].includes(action)) {
       if (action === 'register') d.language = S.language;

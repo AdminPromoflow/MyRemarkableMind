@@ -23,21 +23,26 @@
       </div>
       <p>{{summary}}</p>
       {{progress}}
-      <button class="btn secondary" data-action="project-choose" data-id="{{id}}">{{chooseIcon}}{{choose}}</button>
+      <div class="project-tools">
+        <button class="btn secondary" data-action="project-choose" data-id="{{id}}">{{chooseIcon}}{{choose}}</button>
+        {{add}}
+      </div>
     </header>
     {{branches}}
   </article>
 </template>
 
-<template id="view-project-goal">
-  <li class="project-branch" data-project-goal="{{id}}">
+<template id="view-project-entry">
+  <li class="project-branch" data-entry="{{key}}" data-type="{{type}}" data-ref="{{ref}}">
     <div class="project-row {{state}}">
-      <button class="project-goal" data-action="goal-edit" data-id="{{id}}" title="{{edit}}">
+      <button class="project-goal" data-action="project-toggle" data-id="{{id}}" aria-expanded="{{expanded}}" aria-controls="{{panel}}">
         <span class="project-symbol">{{symbol}}</span>
         <span class="project-label"><strong>{{name}}</strong>{{date}}</span>
         <span class="project-status">{{status}}</span>
+        <span class="project-disclosure">{{chevron}}</span>
       </button>
       <div class="project-actions">{{controls}}</div>
     </div>
+    <div class="project-panel" id="{{panel}}">{{preview}}</div>
   </li>
 </template>

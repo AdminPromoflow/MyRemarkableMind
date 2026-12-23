@@ -11,7 +11,10 @@ final class ProjectsController
             'saveProject' => $model->save($data),
             'deleteProject' => $model->delete($data),
             'changeProjectGoals' => $model->changeGoals($data),
-            'moveProjectGoal' => $model->moveGoal($data),
+            'moveProjectGoal' => $model->move(['type'=>'goal','ref'=>$data['goal_id'] ?? null] + $data),
+            'moveProjectEntry' => $model->move($data),
+            'addProjectResource' => $model->addResource($data),
+            'removeProjectResource' => $model->removeResource($data),
             default => fail('error_not_found',404),
         };
     }

@@ -130,8 +130,8 @@ class MindSpaceFiles {
     if (!response.ok || !result.ok) throw new Error(t(result.error || 'files_upload_error'));
     return result.result;
   }
-  async uploadBatch(files) {
-    const ctx = this.ctx, parent = this.folderId, root = this.root;
+  async uploadBatch(files, {ctx = this.ctx, parent = this.folderId, onSaved} = {}) {
+    const root = this.root;
     const queue = files.map(file => ({file,key:crypto.randomUUID(),done:false}));
     openModal('files_upload', `<div id="files-upload-status"><p>${esc(t('files_upload_hint'))}</p><ul class="files-upload-list">${queue.map((item,i) => `<li><strong>${esc(item.file.name)}</strong><span data-upload-row="${i}"></span></li>`).join('')}</ul><p role="status" data-upload-summary></p><button class="btn primary" data-upload-retry hidden>${esc(t('files_retry'))}</button></div>`, true);
     const status = document.getElementById('files-upload-status');
@@ -154,7 +154,8 @@ class MindSpaceFiles {
       running = false;
       status.querySelector('[data-upload-retry]').disabled = false;
       status.querySelector('[data-upload-retry]').hidden = count === queue.length;
-      if (root === this.root && root.isConnected) await this.refresh();
+      if (onSaved) await onSaved();
+      else if (root === this.root && root.isConnected) await this.refresh();
     };
     status.querySelector('[data-upload-retry]').addEventListener('click', () => void run());
     await run();

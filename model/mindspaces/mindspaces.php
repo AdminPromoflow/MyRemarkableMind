@@ -287,14 +287,14 @@ final class MindSpacesModel extends BaseModel
             $prior = $this->db->one('SELECT i.mindspace_id FROM diagrams d JOIN mindspace_items i ON i.diagram_id=d.id WHERE d.owner_user_id=? AND d.client_key=?', [$this->uid(), $key]);
             if ($prior && (int) $prior['mindspace_id'] !== (int) $space['id']) fail('error_validation');
             $diagram = (new DiagramsModel($this->db, $this->user))->save(['name' => $name, 'client_key' => $key,
-                'nodes' => [['id' => 'root', 'parent_id' => null, 'text' => '']]]);
+                'nodes' => [['id' => 'root', 'parent_id' => null, 'text' => $data['initial_text'] ?? '']]]);
             $this->db->run('UPDATE mindspace_items SET mindspace_id=?,parent_id=?,sort_order=? WHERE id=?', [$space['id'], $parent, $this->nextOrder((int) $space['id']), $diagram['mindspace_item_id']]);
             return $this->response($this->item((int) $diagram['mindspace_item_id']));
         }
         $content = match ($kind) {
             'folder', 'files', 'life' => new stdClass(),
             'goal' => ['goal_id'=>(int)$data['goal_id']],
-            'notes' => ['text' => '', 'font' => 'edwardian', 'pages' => [['text' => '', 'date' => null, 'manual' => true]]],
+            'notes' => self::noteContent(['pages' => [['text' => $data['initial_text'] ?? '', 'date' => null, 'manual' => true]]]),
             'spreadsheet' => self::newSheet($data, SpreadsheetFinance::banksForOwner($this->user['email'] ?? '')),
             'habits' => ['habit_ids' => []],
             default => ['cards' => [], 'columns' => self::defaultColumns(), 'sprint' => ['name' => '', 'goal' => '', 'start' => null, 'end' => null]],

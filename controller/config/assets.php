@@ -75,6 +75,7 @@ return [
         'view/calendar/week.js',
         'view/progress/progress.js',
         'view/goals/goals.js',
+        'view/projects/resources.js',
         'view/projects/projects.js',
         'view/life/data.js',
         'view/life/emotion-wheel.js',
