@@ -1,4 +1,7 @@
 .projects-list { display:grid; gap:22px; }
+.project-setup-notice { display:flex; align-items:center; gap:12px; margin:0 0 18px; padding:14px 18px; background:var(--lavender-wash); color:var(--purple-dark); border-radius:14px; font-size:.9rem; line-height:1.5; }
+.project-setup-notice .icon { flex:none; }
+.project-activation .form-footer { flex-wrap:wrap; }
 .projects-empty, .project-diagram {
   background-color:var(--surface);
   background-image:radial-gradient(var(--line) .85px, transparent 1px);

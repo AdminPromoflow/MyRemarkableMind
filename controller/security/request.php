@@ -83,9 +83,10 @@ final class Request
             $controllerClass = $controllers[$module];
             $controller = new $controllerClass($db, $auth, $user);
             $operation = fn() => $controller->handle($action, $data);
-            // Authentication manages its own transactions and session rotation.
+            // Authentication owns its transactions. The admin-only 044 setup uses
+            // the migrator lock because MySQL commits CREATE TABLE implicitly.
             $result =
-                $method === 'POST' && $module !== 'users'
+                $method === 'POST' && $module !== 'users' && $action !== 'enableProjectResources'
                     ? $db->transaction($operation)
                     : $operation();
             if ($result instanceof LibraryDownload) { $result->send(); return; }

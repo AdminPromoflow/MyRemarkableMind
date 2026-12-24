@@ -87,6 +87,7 @@ return [
     'password' => 'profile',
     'weight' => 'profile',
     'admin' => 'admin',
+    'enableProjectResources' => 'admin',
     'reviewCategory' => 'admin',
     'manageUser' => 'admin',
     'saveGlobalCategory' => 'admin',

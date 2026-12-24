@@ -102,6 +102,16 @@ try:
  direct=owner.request('data',module='dashboard')
  check(direct['habits']==owner.data()['habits'] and any(item['id']==diagram['id'] for item in direct['diagrams']),'Module controllers and the compatibility API return the same existing data')
  bob.request('admin',expected=403);check(True,'Normal users cannot read administration data')
+ activation={'confirmed':True}
+ guest.request('enableProjectResources',activation,401,module='admin')
+ bob.request('enableProjectResources',activation,403,module='admin')
+ owner.request('enableProjectResources',activation,419,csrf=False,module='admin')
+ owner.request('enableProjectResources',expected=405,module='admin')
+ owner.request('enableProjectResources',activation,404,module='projects')
+ owner.request('enableProjectResources',{},422,module='admin')
+ owner.request('enableProjectResources',dict(activation,version='043'),422,module='admin')
+ check(owner.request('enableProjectResources',activation,module='admin')=={'enabled':True},
+       'Only an authenticated administrator can confirm the fixed 044 update, repeated setup is safe')
  check(not bob.data()['habits'],'New users cannot see Aleina’s private routine')
  check(not bob.data()['categories'] and not bob.data()['templates'],'New users have no preselected categories or templates')
  check([c['name'] for c in owner.data()['categories']]==['Ejercicios'],'Existing exercise category remains selected without enrolling global defaults')

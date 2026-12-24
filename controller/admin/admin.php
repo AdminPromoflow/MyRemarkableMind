@@ -10,6 +10,7 @@ final class AdminController
         $model = new AdminModel($this->db, $this->user);
         return match ($action) {
             'admin' => $model->adminData(),
+            'enableProjectResources' => (new ProjectsModel($this->db, $this->user))->enableResources($data),
             'reviewCategory' => (new CategoriesModel($this->db, $this->user))->reviewCategory(
                 $data,
             ),

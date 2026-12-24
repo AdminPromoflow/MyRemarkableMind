@@ -21,7 +21,46 @@ class ProjectsPage extends PageController {
       branch:icon('branch'), check:icon('check'), title:t('projects_empty'), hint:t('projects_empty_hint'), create,
     });
     this.resources = new ProjectResourceCatalog();
-    return title + `<div class="projects-list">${projects.map(project => this.diagram(project)).join('')}</div>`;
+    const pending = !Array.isArray(projects[0].entries);
+    const notice = pending ? `<p class="project-setup-notice" role="status">${icon('branch')}
+      <span>${esc(t(this.canEnable() ? 'projects_update_pending' : 'projects_update_admin'))}</span></p>` : '';
+    return title + notice + `<div class="projects-list">${projects.map(project => this.diagram(project)).join('')}</div>`;
+  }
+
+  canEnable() {
+    return S.user.roles.includes('admin') && !S.sharedWorkspace;
+  }
+
+  enable(projectId) {
+    if (!this.canEnable()) return;
+    openModal('projects_update_title',`<form class="project-activation">
+      <p>${esc(t('projects_update_detail'))}</p>
+      ${formFooter('projects_update_action')}
+    </form>`);
+    const form = $('#modal .project-activation'), user = S.user.id;
+    form.addEventListener('submit',async event => {
+      event.preventDefault();
+      if (this.saving) return;
+      const submit = $('[type=submit]',form), errorBox = $('.form-error',form);
+      this.saving = true;
+      submit.disabled = true;
+      errorBox.textContent = '';
+      try {
+        await this.makeRequest('enableProjectResources',{confirmed:true});
+        if (S.user?.id !== user) return;
+        await refresh();
+        if (!form.isConnected || S.user?.id !== user || S.view !== 'projects') return;
+        const project = S.data.projects.find(p => p.id === projectId);
+        if (project && !Array.isArray(project.entries)) throw new Error(t('projects_update_conflict'));
+        closeModal();
+        if (project) this.resources.picker(project);
+      } catch (error) {
+        if (form.isConnected) errorBox.textContent = error.message;
+      } finally {
+        this.saving = false;
+        submit.disabled = false;
+      }
+    });
   }
 
   diagram(project) {
@@ -35,7 +74,7 @@ class ProjectsPage extends PageController {
       summary:!count && entries.length ? t('projects_items_count',{count:entries.length}) : summary,
       progress:count ? `<div class="project-track" aria-hidden="true"><i style="width:${100*achieved/count}%"></i></div>` : '',
       chooseIcon:icon('goals'), choose:t(count ? 'projects_choose' : 'projects_add'),
-      add:project.entries ? `<button class="btn secondary" data-action="project-add" data-id="${project.id}">${icon('plus')}${t('projects_add_item')}</button>` : '',
+      add:Array.isArray(project.entries) || this.canEnable() ? `<button class="btn secondary" data-action="project-add" data-id="${project.id}">${icon('plus')}${t('projects_add_item')}</button>` : '',
       branches:entries.length ? `<ol class="project-branches" aria-label="${esc(project.name)}">${entries.map((entry,index) =>
         this.row(project.id,entry,index,entries.length)).join('')}</ol>` : '',
     });
@@ -118,7 +157,7 @@ class ProjectsPage extends PageController {
     if (action === 'project-edit') return this.form(project);
     if (action === 'project-choose') return this.form(project,true);
     if (action === 'project-delete') return confirmAction('projects_delete_confirm',() => mutate('deleteProject',{id}),{name:project.name});
-    if (action === 'project-add') return this.resources.picker(project);
+    if (action === 'project-add') return Array.isArray(project.entries) ? this.resources.picker(project) : this.enable(id);
     if (action === 'project-create') return this.resources.create(project,el.dataset.kind);
     if (action === 'project-link') {
       const entry = this.resources.catalog.get(el.dataset.key);

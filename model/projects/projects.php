@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 final class ProjectsModel extends BaseModel
 {
+    private const RESOURCES_VERSION = '044_project_resources.sql';
+    private const RESOURCES_CHECKSUM = 'a909ee3aea9d4b94b12837ffb43bd9800cb97e628afbd3777ab3428a73caa9cd';
+
     public function available(): bool
     {
         return (bool) $this->db->one("SELECT version FROM schema_migrations WHERE version='043_goal_projects.sql'");
@@ -10,7 +13,84 @@ final class ProjectsModel extends BaseModel
 
     private function resourcesAvailable(): bool
     {
-        return (bool) $this->db->one("SELECT version FROM schema_migrations WHERE version='044_project_resources.sql'");
+        return (bool) $this->db->one(
+            "SELECT version FROM schema_migrations WHERE version=? AND
+             (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+              AND TABLE_NAME IN ('project_items','project_habits') AND TABLE_TYPE='BASE TABLE')=2",
+            [self::RESOURCES_VERSION],
+        );
+    }
+
+    // One fixed, additive update. The request cannot supply SQL, a file or a version.
+    public function enableResources(array $data): array
+    {
+        $this->admin();
+        if ($data !== ['confirmed'=>true]) fail('error_validation');
+        $file = PROJECT_ROOT . '/database/migrations/' . self::RESOURCES_VERSION;
+        $sql = is_readable($file) ? file_get_contents($file) : false;
+        if (!$sql || !hash_equals(self::RESOURCES_CHECKSUM,hash('sha256',$sql))) fail('projects_update_file',503);
+        $lock = $this->db->one("SELECT GET_LOCK(CONCAT(DATABASE(),':migrations'),5) AS acquired");
+        if (!$lock['acquired']) fail('projects_update_busy',409);
+        try {
+            $versions = array_column($this->db->all(
+                "SELECT version,checksum FROM schema_migrations WHERE version IN ('043_goal_projects.sql',?)",
+                [self::RESOURCES_VERSION]
+            ),'checksum','version');
+            $recorded = $versions[self::RESOURCES_VERSION] ?? null;
+            if (($versions['043_goal_projects.sql'] ?? null) !== 'a6db47e688875623493246005078c85565c88d5301034eca51adb1bede816640'
+                || ($recorded !== null && $recorded !== self::RESOURCES_CHECKSUM)) fail('projects_update_conflict',409);
+
+            // A previous interruption may have left one or both tables without
+            // a registry row. Validate anything present before making changes.
+            $tables = ['project_items'=>['item_id','mindspace_items'], 'project_habits'=>['habit_id','habits']];
+            $statements = explode(';',trim($sql));
+            $pending = [];
+            foreach (array_keys($tables) as $index=>$name) {
+                if (!$this->checkResourceTable($name,...$tables[$name])) {
+                    if ($recorded !== null) fail('projects_update_conflict',409);
+                    $pending[$name] = trim($statements[$index]);
+                }
+            }
+            foreach ($pending as $name=>$statement) {
+                $this->db->run($statement);
+                if (!$this->checkResourceTable($name,...$tables[$name])) fail('projects_update_conflict',409);
+            }
+            if ($recorded === null) {
+                $this->db->run('INSERT INTO schema_migrations(version,checksum) VALUES (?,?)',
+                    [self::RESOURCES_VERSION,self::RESOURCES_CHECKSUM]);
+            }
+            return ['enabled'=>true];
+        } catch (PDOException $error) {
+            error_log('MyRemarkable Mind: project update 044 failed: '.$error->getMessage());
+            fail('projects_update_database',503);
+        } finally {
+            $this->db->run("SELECT RELEASE_LOCK(CONCAT(DATABASE(),':migrations'))");
+        }
+    }
+
+    private function checkResourceTable(string $name, string $column, string $source): bool
+    {
+        $columns = $this->db->all(
+            'SELECT COLUMN_NAME,DATA_TYPE,COLUMN_TYPE,IS_NULLABLE,COLUMN_KEY FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION',[$name]);
+        if (!$columns) return false;
+        $keys = ['project_id',$column];
+        if (array_column($columns,'COLUMN_NAME') !== [...$keys,'sort_order']) fail('projects_update_conflict',409);
+        foreach ($columns as $i=>$field) {
+            if ($field['DATA_TYPE'] !== ($i === 2 ? 'int' : 'bigint')
+                || !str_contains($field['COLUMN_TYPE'],'unsigned') || $field['IS_NULLABLE'] !== 'NO'
+                || ($field['COLUMN_KEY'] === 'PRI') !== ($i < 2)) fail('projects_update_conflict',409);
+        }
+        $links = $this->db->all(
+            "SELECT k.COLUMN_NAME,k.REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE k
+             JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA=k.CONSTRAINT_SCHEMA
+               AND r.TABLE_NAME=k.TABLE_NAME AND r.CONSTRAINT_NAME=k.CONSTRAINT_NAME
+             WHERE k.TABLE_SCHEMA=DATABASE() AND k.TABLE_NAME=? AND k.REFERENCED_TABLE_SCHEMA=DATABASE()
+               AND k.REFERENCED_COLUMN_NAME='id' AND r.DELETE_RULE='CASCADE'",[$name]);
+        $references = array_column($links,'REFERENCED_TABLE_NAME','COLUMN_NAME');
+        if (count($links) !== 2 || ($references['project_id'] ?? null) !== 'projects'
+            || ($references[$column] ?? null) !== $source) fail('projects_update_conflict',409);
+        return true;
     }
 
     public function data(): ?array

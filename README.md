@@ -267,7 +267,11 @@ Pulsa una fila para desplegarla o volver a cerrarla. Las metas muestran sus tare
 
 Las flechas cambian el orden de las filas dentro de cada proyecto. La **X** quita el vínculo. Al eliminar el proyecto se conservan los originales y su progreso.
 
-Aplica las migraciones pendientes con `php bin/migrate.php`. La 043 crea los proyectos y sus vínculos con metas. La 044 (`044_project_resources.sql`) añade las tablas `project_items` y `project_habits`. Mientras esté pendiente la 044, se puede seguir trabajando con metas. Las pruebas de `tests/projects_acceptance.py` se ejecutan con `tests/functional.py`. Para probar la interfaz en la base aislada, inicia `python3 tests/serve.py` y ejecuta `node tests/projects-browser.cjs` con Playwright y Chrome.
+La migración 043 crea los proyectos y sus vínculos con metas. La 044 (`044_project_resources.sql`) añade las tablas `project_items` y `project_habits`. Publicar los archivos por Git deja pendiente la actualización de la base si el despliegue no ejecuta `php bin/migrate.php`.
+
+Si aparece el aviso de la 044, entra con una cuenta administradora y abre **Mis proyectos → Añadir contenido → Activar y continuar**. En inglés, **My Projects → Add content → Enable and continue**. Esta operación aplica únicamente la 044 para todo el sitio. Comprueba el archivo, la versión anterior y las relaciones de las tablas antes de registrar la actualización. Si una instalación parcial dejó una tabla compatible, la conserva. Si la estructura es incompatible, revisa el esquema y `schema_migrations` en phpMyAdmin antes de continuar. Las cuentas sin permisos de administración pueden seguir organizando sus metas mientras esperan la activación.
+
+Las pruebas de `tests/projects_acceptance.py` se ejecutan con `tests/functional.py`. Para probar la interfaz en la base aislada, inicia `python3 tests/serve.py` y ejecuta `node tests/projects-browser.cjs` con Playwright y Chrome.
 
 ## Archivos: carpetas, imágenes y PDFs
 
